@@ -3,6 +3,7 @@ import 'package:flutter1/features/chat/models/mesh_peer.dart';
 import 'package:flutter1/features/chat/services/nearby_service.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   group('Nearby BLE Scan & Connection Optimization Tests', () {
     test('parseAdvertisedName parses BW prefixed endpoint name correctly', () {
       const raw = 'BW:a1b2c3d4e5f6:Survivor Alpha';
@@ -235,5 +236,110 @@ void main() {
       expect(resolved, equals(NearbyService.generateTacticalCallsign('node_a1b2c3d4e5f6')),
           reason: 'Should return deterministic Survivor #<4 digits> instead of node_xxx');
     });
+
+    test('isRelayBridgeActive requires actual relayed peers or relayed packets when >= 2 links connected', () {
+      final service = NearbyService();
+      service.connectedDevices.clear();
+      service.discoveredMeshPeers.clear();
+      service.relayedPacketCount = 0;
+
+      // 1. Single direct connection -> never a bridge
+      service.connectedDevices['ep_1'] = 'Peer 1';
+      expect(service.isRelayBridgeActive, isFalse);
+
+      // 2. Two direct connections, but both are 1-hop direct peers (Full Mesh / Direct group)
+      service.connectedDevices['ep_2'] = 'Peer 2';
+      service.discoveredMeshPeers['peer_1'] = MeshPeer(
+        peerId: 'peer_1',
+        peerName: 'Peer 1',
+        publicKeyHex: 'abc',
+        hopCount: 1,
+        directEndpoint: 'ep_1',
+        lastSeen: DateTime.now(),
+      );
+      service.discoveredMeshPeers['peer_2'] = MeshPeer(
+        peerId: 'peer_2',
+        peerName: 'Peer 2',
+        publicKeyHex: 'def',
+        hopCount: 1,
+        directEndpoint: 'ep_2',
+        lastSeen: DateTime.now(),
+      );
+      // All are direct 1-hop, no forwarding -> remains Direct mode (false)
+      expect(service.isRelayBridgeActive, isFalse);
+
+      // 3. A 2-hop relayed peer appears in Mesh -> becomes Bridge (true)
+      service.discoveredMeshPeers['peer_3'] = MeshPeer(
+        peerId: 'peer_3',
+        peerName: 'Peer 3',
+        publicKeyHex: 'ghi',
+        hopCount: 2,
+        lastSeen: DateTime.now(),
+      );
+      service.setReversePathForTesting('peer_3', 'ep_1');
+      expect(service.isRelayBridgeActive, isTrue);
+
+      // 4. If relayed peer goes away but packets have been relayed -> stays Bridge (true)
+      service.discoveredMeshPeers.remove('peer_3');
+      expect(service.isRelayBridgeActive, isFalse);
+      service.recordRelayedPacket(isPrivate: false, info: 'Test packet');
+      expect(service.isRelayBridgeActive, isTrue);
+    });
+
+    test('isPeerAlreadyConnectedOrPending auto-heals stale link silent >8s on new endpoint reconnection', () {
+      final service = NearbyService();
+      service.connectedDevices.clear();
+      service.discoveredMeshPeers.clear();
+
+      service.connectedDevices['ep_stale'] = 'Survivor Echo';
+      service.discoveredMeshPeers['node_echo'] = MeshPeer(
+        peerId: 'node_echo',
+        peerName: 'Survivor Echo',
+        publicKeyHex: '0123456789abcdef',
+        hopCount: 1,
+        directEndpoint: 'ep_stale',
+        lastSeen: DateTime.now().subtract(const Duration(seconds: 5)), // Silent for 5s (>3s)
+      );
+
+      // When scanned with fresh endpoint 'ep_fresh', it should supersede the stale link (return false to allow connection!)
+      expect(
+        service.isPeerAlreadyConnectedOrPending(
+          peerNodeId: 'node_echo',
+          endpointId: 'ep_fresh',
+          peerDisplayName: 'Survivor Echo',
+        ),
+        isFalse,
+        reason: 'Should allow connection to fresh endpoint when old link was silent for >3s',
+      );
+
+      // Verify the stale endpoint was cleaned up
+      expect(service.connectedDevices.containsKey('ep_stale'), isFalse);
+    });
+
+    test('isPeerAlreadyConnectedOrPending supersedes stale custom name link silent >3s', () {
+      final service = NearbyService();
+      service.connectedDevices.clear();
+      service.discoveredMeshPeers.clear();
+
+      service.connectedDevices['ep_doctor_old'] = 'หมอสมศักดิ์';
+      service.setEndpointActivityForTesting(
+        'ep_doctor_old',
+        DateTime.now().subtract(const Duration(seconds: 5)),
+      );
+
+      // Old endpoint silent for >3s
+      expect(
+        service.isPeerAlreadyConnectedOrPending(
+          endpointId: 'ep_doctor_new',
+          peerDisplayName: 'หมอสมศักดิ์',
+        ),
+        isFalse,
+        reason: 'Should allow connection to fresh endpoint when custom name old link was silent for >3s',
+      );
+
+      // Verify the stale custom name endpoint was cleaned up
+      expect(service.connectedDevices.containsKey('ep_doctor_old'), isFalse);
+    });
   });
 }
+

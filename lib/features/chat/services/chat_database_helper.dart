@@ -30,9 +30,9 @@ class ChatDatabaseHelper {
 
   ChatDatabaseHelper._internal();
 
-  /// ชื่อไฟล์ฐานข้อมูล SQLite และเวอร์ชัน Schema (V7: เพิ่ม maxHops สำหรับระบบคนเดินสารหลายคน Multi-Carrier)
+  /// ชื่อไฟล์ฐานข้อมูล SQLite และเวอร์ชัน Schema (V8: เพิ่ม recipientCallsign สำหรับชื่อผู้รับใน Data Mule)
   static const String _dbName = 'bantawan_chat.db';
-  static const int _dbVersion = 7;
+  static const int _dbVersion = 8;
 
   /// ชื่อตารางจัดเก็บข้อความ
   static const String tableMessages = 'messages';
@@ -185,6 +185,7 @@ class ChatDatabaseHelper {
         senderNodeId TEXT NOT NULL,
         senderCallsign TEXT NOT NULL,
         recipientNodeId TEXT NOT NULL,
+        recipientCallsign TEXT NOT NULL DEFAULT '',
         encryptedPayload TEXT NOT NULL,
         payloadIv TEXT NOT NULL,
         payloadAuthTag TEXT NOT NULL,
@@ -303,6 +304,13 @@ class ChatDatabaseHelper {
         await db.execute('ALTER TABLE $tableMuleEnvelopes ADD COLUMN maxHops INTEGER NOT NULL DEFAULT 3;');
       } catch (e) {
         debugPrint('[SQLITE MIGRATION] maxHops column addition error: $e');
+      }
+    }
+    if (oldVersion < 8) {
+      try {
+        await db.execute('ALTER TABLE $tableMuleEnvelopes ADD COLUMN recipientCallsign TEXT NOT NULL DEFAULT "";');
+      } catch (e) {
+        debugPrint('[SQLITE MIGRATION] recipientCallsign column addition error: $e');
       }
     }
   }
@@ -930,7 +938,7 @@ class ChatDatabaseHelper {
   /// ต้องยังไม่หมดอายุ และยังส่งต่อไม่เกินขีดจำกัด (hopCarryCount < maxHops)
   Future<List<MuleEnvelope>> getEnvelopesForRelay({
     required String peerNodeId,
-    int maxHops = 3,
+    int maxHops = 5,
   }) async {
     try {
       final db = await database;
@@ -952,17 +960,21 @@ class ChatDatabaseHelper {
     }
   }
 
-  /// 📋 ดึงรายการซองจดหมายที่กำลังช่วยแบกอยู่ทั้งหมดในเครื่อง
-  Future<List<MuleEnvelope>> getAllCarriedEnvelopes() async {
+  /// 📋 ดึงรายการซองจดหมายที่กำลังช่วยแบกอยู่ทั้งหมดในเครื่อง (รวมซองที่ส่งมอบสำเร็จแล้วเพื่อแสดงประวัติ)
+  Future<List<MuleEnvelope>> getAllCarriedEnvelopes({bool includeDelivered = true}) async {
     try {
       final db = await database;
       final now = DateTime.now().toIso8601String();
 
       final maps = await db.query(
         tableMuleEnvelopes,
-        where: 'status = ? AND expiresAt > ?',
-        whereArgs: ['CARRIED', now],
-        orderBy: 'isUrgentSOS DESC, createdAt DESC',
+        where: includeDelivered
+            ? 'expiresAt > ? AND (status = ? OR status = ?)'
+            : 'status = ? AND expiresAt > ?',
+        whereArgs: includeDelivered
+            ? [now, 'CARRIED', 'DELIVERED']
+            : ['CARRIED', now],
+        orderBy: 'CASE status WHEN "CARRIED" THEN 0 ELSE 1 END, isUrgentSOS DESC, createdAt DESC',
       );
 
       return maps.map(MuleEnvelope.fromMap).toList();
@@ -982,13 +994,13 @@ class ChatDatabaseHelper {
         where: 'envelopeId = ?',
         whereArgs: [envelopeId],
       );
-      debugPrint('[MuleDB]  ทำเครื่องหมายส่งมอบสำเร็จ: $envelopeId');
+      debugPrint('[MuleDB] ✅ ทำเครื่องหมายส่งมอบสำเร็จ: $envelopeId');
     } catch (e) {
       debugPrint('[MuleDB Error] markMuleEnvelopeDelivered failed: $e');
     }
   }
 
-  /// 🗑️ ลบซองจดหมายออกจากเครื่องทันทีเมื่อได้รับใบเสร็จการส่งมอบ (Delivery Receipt)
+  /// 🗑️ ลบซองจดหมายออกจากเครื่องทันทีเมื่อได้รับใบเสร็จการส่งมอบ (Delivery Receipt) หรือผู้ใช้ลบเอง
   Future<int> deleteMuleEnvelope(String envelopeId) async {
     try {
       final db = await database;
@@ -1007,18 +1019,21 @@ class ChatDatabaseHelper {
     }
   }
 
-  /// 🧹 ลบซองจดหมายที่หมดอายุ หรือที่ส่งมอบสำเร็จแล้วออกจากเครื่อง
-  Future<int> purgeExpiredMuleEnvelopes() async {
+  /// 🧹 ลบซองจดหมายที่หมดอายุ หรือที่ส่งมอบสำเร็จแล้วเกินระยะเวลาเก็บรักษา (Retention Period เช่น 3 วัน)
+  Future<int> purgeExpiredMuleEnvelopes({int retentionDays = 3}) async {
     try {
       final db = await database;
-      final now = DateTime.now().toIso8601String();
+      final now = DateTime.now();
+      final nowIso = now.toIso8601String();
+      final deliveredCutoff = now.subtract(Duration(days: retentionDays)).toIso8601String();
+
       final count = await db.delete(
         tableMuleEnvelopes,
-        where: 'expiresAt <= ? OR status = ?',
-        whereArgs: [now, 'DELIVERED'],
+        where: 'expiresAt <= ? OR (status = ? AND createdAt <= ?)',
+        whereArgs: [nowIso, 'DELIVERED', deliveredCutoff],
       );
       if (count > 0) {
-        debugPrint('[MuleDB] 🧹 ล้างซองจดหมายหมดอายุ/ส่งแล้ว $count รายการ');
+        debugPrint('[MuleDB] 🧹 ล้างซองจดหมายหมดอายุ/ส่งแล้วเกิน $retentionDays วัน ($count รายการ)');
       }
       return count;
     } catch (e) {

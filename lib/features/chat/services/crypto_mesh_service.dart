@@ -320,7 +320,7 @@ class CryptoMeshService {
   /// --------------------------------------------------------------------------
   
   /// 🔒 เข้ารหัสข้อความแชทส่วนตัวด้วยมาตรฐาน AES-256-CTR + HMAC-SHA256 (AEAD) — ENC_V5
-  /// - ใช้ Ephemeral X25519 KeyPair สำหรับ Forward Secrecy ทุกข้อความ
+  /// - ใช้ Ephemeral X25519 KeyPair สำหรับการแลกเปลี่ยนกุญแจแบบ Ephemeral-Static ECDH ทุกข้อความ
   /// - ใช้ HKDF-SHA256 (RFC 5869) สกัด 64 bytes → แบ่งเป็น AES Key (32B) + HMAC Auth Key (32B)
   /// - Zero-Padding ข้อมูลก่อนเข้ารหัสให้ขนาดเป็น multiple ของ 64 bytes ป้องกัน traffic analysis
   /// - AAD Binding ครอบคลุม: ephemeralPub, iv, msgId, timestamp, senderId, recipientId
@@ -340,7 +340,7 @@ class CryptoMeshService {
         _myPublicKey = x25519(priv, _basePoint);
       }
 
-      // 1. สุ่มสร้าง Ephemeral X25519 KeyPair สำหรับข้อความนี้โดยเฉพาะ (Forward Secrecy)
+      // 1. สุ่มสร้าง Ephemeral X25519 KeyPair สำหรับข้อความนี้โดยเฉพาะ (Ephemeral-Static ECDH)
       final ephemeralPriv = List<int>.generate(32, (_) => _secureRandom.nextInt(256));
       final ephemeralPub = x25519(ephemeralPriv, _basePoint);
 

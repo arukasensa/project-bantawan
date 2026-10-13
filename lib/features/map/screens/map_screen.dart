@@ -14,6 +14,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_map_animations/flutter_map_animations.dart';
 import 'dart:async';
+import '../../../core/config/app_secrets.dart';
 import 'package:flutter_compass/flutter_compass.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -440,12 +441,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             ),
 
             // Traffic Overlay — Longdo Traffic XYZ Tile (แสดงเส้นจราจร เขียว/เหลือง/แดง เรียลไทม์)
-            if (provider.mapStyle == 'traffic')
+            if (provider.mapStyle == 'traffic' && AppSecrets.hasLongdoKey)
               Opacity(
                 opacity: 0.85,
                 child: TileLayer(
                   urlTemplate:
-                      'https://ms.longdo.com/mmmap/tile.php?zoom={z}&x={x}&y={y}&key=dbdf5b58f8ab78d6646afdfc7bfdc2bc&proj=epsg3857&HD=1&layer=traffic',
+                      'https://ms.longdo.com/mmmap/tile.php?zoom={z}&x={x}&y={y}&key=${AppSecrets.longdoApiKey}&proj=epsg3857&HD=1&layer=traffic',
                 ),
               ),
 

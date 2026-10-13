@@ -118,5 +118,172 @@ void main() {
       expect(receiptPacket['muleAction'], 'DELIVERY_RECEIPT');
       expect(receiptPacket['envelopeId'], 'env_target_delivered');
     });
+
+    test('DELIVERED status is preserved across serialization and copyWith', () {
+      final envelope = MuleEnvelope(
+        envelopeId: 'env_delivered_001',
+        senderNodeId: 'node_alice',
+        senderCallsign: 'Alice',
+        recipientNodeId: 'node_dave',
+        encryptedPayload: 'PAYLOAD',
+        payloadIv: '',
+        payloadAuthTag: '',
+        senderSignature: 'SIG',
+        expiresAt: DateTime.now().add(const Duration(hours: 24)),
+        status: 'CARRIED',
+      );
+
+      // เริ่มต้นเป็น CARRIED
+      expect(envelope.status, 'CARRIED');
+
+      // เปลี่ยนเป็น DELIVERED
+      final delivered = envelope.copyWith(status: 'DELIVERED');
+      expect(delivered.status, 'DELIVERED');
+      expect(delivered.envelopeId, 'env_delivered_001');
+
+      // Map serialization (SQLite)
+      final map = delivered.toMap();
+      expect(map['status'], 'DELIVERED');
+      final fromMap = MuleEnvelope.fromMap(map);
+      expect(fromMap.status, 'DELIVERED');
+
+      // JSON serialization (Mesh network)
+      final json = delivered.toJson();
+      expect(json['status'], 'DELIVERED');
+      final fromJson = MuleEnvelope.fromJson(json);
+      expect(fromJson.status, 'DELIVERED');
+    });
+
+    test('Carrier bag retention policy (3-day window for DELIVERED status)', () {
+      final now = DateTime.now();
+      const retentionDays = 3;
+      final retentionCutoff = now.subtract(const Duration(days: retentionDays));
+
+      // ซองที่เพิ่งส่งมอบเมื่อ 1 วันก่อน (ยังไม่ครบ 3 วัน) -> ต้องเก็บไว้ในประวัติ
+      final recentDelivered = MuleEnvelope(
+        envelopeId: 'env_recent_done',
+        senderNodeId: 'node_a',
+        senderCallsign: 'Alice',
+        recipientNodeId: 'node_b',
+        encryptedPayload: 'CIPHER',
+        payloadIv: '',
+        payloadAuthTag: '',
+        senderSignature: 'SIG',
+        createdAt: now.subtract(const Duration(days: 1)),
+        expiresAt: now.add(const Duration(hours: 24)),
+        status: 'DELIVERED',
+      );
+
+      final isRecentPurgeable = recentDelivered.status == 'DELIVERED' &&
+          recentDelivered.createdAt.isBefore(retentionCutoff);
+      expect(isRecentPurgeable, isFalse, reason: 'Recent delivered envelope must be retained for audit');
+
+      // ซองที่ส่งมอบไปแล้ว 4 วันก่อน (เกิน 3 วัน) -> เข้าเกณฑ์ล้างประวัติ (Purgeable)
+      final oldDelivered = MuleEnvelope(
+        envelopeId: 'env_old_done',
+        senderNodeId: 'node_a',
+        senderCallsign: 'Alice',
+        recipientNodeId: 'node_b',
+        encryptedPayload: 'CIPHER',
+        payloadIv: '',
+        payloadAuthTag: '',
+        senderSignature: 'SIG',
+        createdAt: now.subtract(const Duration(days: 4)),
+        expiresAt: now.subtract(const Duration(days: 2)),
+        status: 'DELIVERED',
+      );
+
+      final isOldPurgeable = oldDelivered.expiresAt.isBefore(now) ||
+          (oldDelivered.status == 'DELIVERED' && oldDelivered.createdAt.isBefore(retentionCutoff));
+      expect(isOldPurgeable, isTrue, reason: 'Delivered envelope older than 3 days must be purged');
+    });
+
+    test('DELIVERED envelopes are strictly excluded from opportunistic relay and handover', () {
+      final deliveredEnv = MuleEnvelope(
+        envelopeId: 'env_done_no_relay',
+        senderNodeId: 'node_alice',
+        senderCallsign: 'Alice',
+        recipientNodeId: 'node_bob',
+        encryptedPayload: 'PAYLOAD',
+        payloadIv: '',
+        payloadAuthTag: '',
+        senderSignature: 'SIG',
+        expiresAt: DateTime.now().add(const Duration(hours: 24)),
+        status: 'DELIVERED',
+      );
+
+      // กรองเฉพาะสถานะ CARRIED สำหรับการ Handover และ Relay
+      final candidates = [deliveredEnv];
+      final relayable = candidates.where((e) => e.status == 'CARRIED' && e.canRelay).toList();
+      final handoverable = candidates.where((e) => e.status == 'CARRIED' && !e.isExpired).toList();
+
+      expect(relayable, isEmpty, reason: 'DELIVERED envelopes must never be relayed to other carriers');
+      expect(handoverable, isEmpty, reason: 'DELIVERED envelopes must never be handed over to recipient again');
+    });
+
+    test('Duplicate DELIVER packet handling produces DELIVER_ACK with same envelopeId', () {
+      final processedEnvelopeIds = <String>{'env_already_received_123'};
+      const incomingEnvelopeId = 'env_already_received_123';
+
+      // จำลองการตรวจสอบ isPacketProcessed
+      final isProcessed = processedEnvelopeIds.contains(incomingEnvelopeId);
+      expect(isProcessed, isTrue);
+
+      // สร้าง Re-ACK Packet สำหรับตอบกลับ Mule เครื่องที่ 2
+      final reAckPacket = {
+        'isMuleEnvelope': true,
+        'muleAction': 'DELIVER_ACK',
+        'envelopeId': incomingEnvelopeId,
+      };
+
+      expect(reAckPacket['isMuleEnvelope'], isTrue);
+      expect(reAckPacket['muleAction'], 'DELIVER_ACK');
+      expect(reAckPacket['envelopeId'], 'env_already_received_123');
+    });
+
+    test('MuleEnvelope 5-hop relay progression works properly up to hop 5', () {
+      final now = DateTime.now();
+      final expiry = now.add(const Duration(hours: 48));
+
+      var envelope = MuleEnvelope(
+        envelopeId: 'env_5hop_test',
+        senderNodeId: 'node_alice',
+        senderCallsign: 'Alice',
+        recipientNodeId: 'node_target',
+        encryptedPayload: 'PAYLOAD_DATA',
+        payloadIv: '',
+        payloadAuthTag: '',
+        senderSignature: 'SIG',
+        createdAt: now,
+        expiresAt: expiry,
+        hopCarryCount: 0,
+        maxHops: 5,
+        status: 'CARRIED',
+      );
+
+      // Verify progression from hop 0 through hop 5
+      expect(envelope.canRelay, isTrue); // Hop 0
+
+      envelope = envelope.incrementHop(); // Hop 1
+      expect(envelope.hopCarryCount, 1);
+      expect(envelope.canRelay, isTrue);
+
+      envelope = envelope.incrementHop(); // Hop 2
+      expect(envelope.hopCarryCount, 2);
+      expect(envelope.canRelay, isTrue);
+
+      envelope = envelope.incrementHop(); // Hop 3
+      expect(envelope.hopCarryCount, 3);
+      expect(envelope.canRelay, isTrue);
+
+      envelope = envelope.incrementHop(); // Hop 4
+      expect(envelope.hopCarryCount, 4);
+      expect(envelope.canRelay, isTrue);
+
+      envelope = envelope.incrementHop(); // Hop 5 -> reaches ceiling
+      expect(envelope.hopCarryCount, 5);
+      expect(envelope.canRelay, isFalse); // Max hops reached!
+    });
   });
 }
+

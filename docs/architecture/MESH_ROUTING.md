@@ -1,7 +1,7 @@
 # BANTAWAN - Tactical Multi-Hop Mesh Routing Protocol
 
 **เอกสารกำกับสถาปัตยกรรมเครือข่ายวิทยุ P2P ออฟไลน์ (Layer 2 - Layer 4 Network Protocol)**  
-**เวอร์ชัน**: 2.1.0  
+**เวอร์ชัน**: 2.2.0  
 **สถานะการทำงาน**: ผ่านการทดสอบภาคสนาม (Field Tested & 100% Passing Tests)  
 
 ---
@@ -20,27 +20,30 @@
   [Node C: หน่วยกู้ภัย / เพื่อน]
   
   * Node A สื่อสารกับ Node C ได้ผ่าน Node B โดยมี Hop Count = 2 (Multi-Hop)
+  * ขยายการเชื่อมต่อสายโซ่ได้สูงสุดถึง 5 Hops (A ➔ B ➔ C ➔ D ➔ E ➔ F)
 ```
 
 ---
 
 ## ⚙️ 2. กลไกหลักของระบบ Multi-Hop Relay
 
-### 2.1 การค้นหาและซิงก์สถานะโหนด (Active Peer Announcement)
-* โหนดทุกเครื่องจะส่งสัญญาณคลื่นวิทยุ **`PEER_ANNOUNCE`** รอบทิศทางทุก **25 วินาที** (`_startPeerAnnounceTimer`)
+### 2.1 การค้นหาและซิงก์สถานะโหนด (Active Peer Announcement 5 Hops)
+* โหนดทุกเครื่องจะส่งสัญญาณคลื่นวิทยุ **`PEER_ANNOUNCE`** รอบทิศทางทุก **25 วินาที** (`_startPeerAnnounceTimer`) โดยกำหนดค่า **`TTL = 5`**
 * ในเพย์โหลดประกอบด้วย:
   * `nodeId`: รหัสประจำตัวถาวร (Persistent Cryptographic Node ID)
   * `deviceName`: ชื่อเล่นหรือนามเรียกขาน (Callsign)
   * `publicKeyHex`: กุญแจสาธารณะ X25519 สำหรับเข้ารหัส E2EE
   * `bloodGroup`, `allergies`, `medicalNotes`: ข้อมูลประวัติการแพทย์เบื้องต้น (Medical ID)
-* **การส่งต่อ (Bridge Relay)**: เมื่อโหนดคนกลาง (Node B) ได้รับ Announce จาก Node A จะบันทึกว่า Node A เป็น `hopCount = 1` และส่งกระจายต่อ (Flood Forward) ให้ Node C โดย Node C จะมองเห็น Node A มีระยะ `hopCount = 2` อัตโนมัติ
+* **การส่งต่อข้ามสะพาน (Bridge Relay)**: เมื่อโหนดคนกลาง (Node B) ได้รับ Announce จาก Node A จะบันทึกว่า Node A เป็น `hopCount = 1` และส่งกระจายต่อ (Flood Forward) ให้ Node C โดย Node C จะมองเห็น Node A มีระยะ `hopCount = 2` อัตโนมัติ และกระจายต่อได้ลึกสุดถึง 5 ทอด ($A \rightarrow B \rightarrow C \rightarrow D \rightarrow E \rightarrow F$) สอดคล้องกับแชทส่วนตัว E2EE
+* **Direct Link Priority Guard**: ป้องกันไม่ให้แพ็กเก็ตบรอดแคสต์รีเลย์มาเขียนทับหรือลดทอนสถานะของโหนดที่เราเชื่อมต่อตรงอยู่จริง (1-Hop Direct Link มีลำดับความสำคัญสูงสุดเสมอ)
 
 ### 2.2 การปรับระยะ Hop Count แบบพลวัต (Dynamic Hop Count Adaptation)
-* เมื่อผู้ใช้ขยับตัวเข้าหากันจนอยู่ในระยะคลื่นบลูทูธโดยตรง (Direct Connection) ระบบจะปรับลดระยะจาก `hopCount = 2` ลงมาเป็น `hopCount = 1` ทันที
-* เมื่อเดินห่างออกไปจนหลุดจากระยะคลื่นตรง แต่ยังได้ยินผ่าน Relay Node ระบบจะปรับกลับเป็น `hopCount = 2` โดยที่ห้องแชทไม่หลุด
+* เมื่อผู้ใช้ขยับตัวเข้าหากันจนอยู่ในระยะคลื่นบลูทูธโดยตรง (Direct Connection) ระบบจะปรับลดระยะเป็น `hopCount = 1` ทันที
+* เมื่อเดินห่างออกไปจนหลุดจากระยะคลื่นตรง แต่ยังได้ยินผ่าน Relay Node ระบบจะสลับเป็น Multi-Hop Relay (`hopCount = 2..5`) อัตโนมัติผ่าน **Instant Re-convergence Probe (`REQUEST_BRIDGE_SYNC`)** ในระดับเสี้ยววินาที โดยที่ห้องแชทไม่หลุด
 
 ### 2.3 การส่งต่อข้อความ (Controlled Flooding with TTL)
-* ข้อความแชทสาธารณะ (Public Mesh) มีค่าตั้งต้น **`TTL = 3`** (กระโดดได้สูงสุด 3 ทอด)
+* ข้อความแชทสาธารณะ (Public Mesh) มีค่าตั้งต้น **`TTL = 3`** (กระโดดได้สูงสุด 3 ทอด เพื่อป้องกัน Broadcast Storm)
+* ข้อความแชทส่วนตัวเข้ารหัส (E2EE Private Direct Message) มีค่าตั้งต้น **`TTL = 5`** เดินทางเจาะจงท่อสะพานได้ลึกถึง 5 ทอด
 * ข้อความขอความช่วยเหลือฉุกเฉิน (SOS Broadcast) มีค่าตั้งต้น **`TTL = 5`** เพื่อขยายรัศมีการกู้ภัยให้ไกลที่สุด
 * ทุกครั้งที่ข้อความผ่านโหนดกลางทาง:
   1. ตรวจสอบว่า `id` ของข้อความเคยประมวลผลแล้วหรือไม่ (ป้องกันข้อความวนลูปผ่าน `_processedMessageIds` และ `LruMessageIdCache`)
@@ -110,7 +113,7 @@ sequenceDiagram
     Note over A,B: โหนด A และ B เชื่อมต่อกันอยู่โดยตรง
 
     A->>A: 1. ตรวจพบ C ออฟไลน์ -> แสดง Modal ให้เลือกระหว่าง<br/>[ฝากคนเดินสาร (Data Mule)] หรือ [รอส่งเอง (Store & Forward)]
-    A->>A: 2. เข้ารหัสลับเนื้อหาด้วย X25519 ECDH + AES-256-GCM<br/>สร้างซองจดหมาย MuleEnvelope (Zero-Knowledge)
+    A->>A: 2. เข้ารหัสลับเนื้อหาด้วย Ephemeral-Static ECDH + AES-256-CTR (+ HMAC-SHA256 Encrypt-then-MAC)<br/>สร้างซองจดหมาย MuleEnvelope (Zero-Knowledge)
     
     A->>B: 3. ส่งแพ็กเก็ต DISPATCH (ส่งมอบซองจดหมายให้ B)
     Note over B: 4. ตรวจสอบ isDataMuleEnabled == true<br/>บันทึกลงตาราง SQLite mule_envelopes (CARRIED)<br/>อัปเดตไอคอนกระเป๋า 🎒 และแจ้งเตือน Notification
@@ -140,14 +143,16 @@ sequenceDiagram
        "senderNodeId": "NODE_78F2A",
        "senderCallsign": "Survivor Alpha",
        "recipientNodeId": "NODE_99E1B",
-       "encryptedPayload": "BASE64_AES_256_GCM_CIPHERTEXT",
+        "recipientCallsign": "Dr. Somchai",
+       "encryptedPayload": "BASE64_AES_256_CTR_CIPHERTEXT",
        "payloadIv": "iv_random_hex",
-       "payloadAuthTag": "auth_tag_hex",
+       "payloadAuthTag": "hmac_sha256_tag_hex",
        "senderSignature": "ed25519_signature_hex",
        "isUrgentSOS": false,
        "createdAt": "2026-10-07T10:00:00Z",
        "expiresAt": "2026-10-09T10:00:00Z",
        "hopCarryCount": 1,
+        "maxHops": 5,
        "status": "CARRIED"
      }
    }

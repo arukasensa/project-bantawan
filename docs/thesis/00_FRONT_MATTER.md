@@ -144,9 +144,9 @@
 
 </div>
 
-โครงงานนี้มีวัตถุประสงค์เพื่อวิจัยและพัฒนาแอปพลิเคชันระบบสนับสนุนความปลอดภัยส่วนบุคคลบนสมาร์ตโฟน (BANTAWAN) เพื่อช่วยในการเฝ้าระวังภัย แจ้งเตือน และสื่อสารฉุกเฉินในสภาวะวิกฤต โดยเฉพาะอย่างยิ่งในพื้นที่ที่ขาดแคลนหรือสูญเสียสัญญาณอินเทอร์เน็ตและเครือข่ายโทรคมนาคม (Off-Grid Environment) แอปพลิเคชันถูกพัฒนาขึ้นบนระบบปฏิบัติการสมาร์ตโฟนแบบข้ามแพลตฟอร์มด้วยเฟรมเวิร์ก Flutter ภายใต้สถาปัตยกรรมแบบ Offline-First โดยมีความสามารถหลัก 10 ประการ ได้แก่ ระบบสื่อสารแชตฉุกเฉินไร้เซิร์ฟเวอร์ผ่านเครือข่ายเฉพาะกิจ Peer-to-Peer Mesh Network บนเทคโนโลยีบลูทูธพลังงานต่ำ (BLE) และ Wi-Fi Direct ร่วมกับ Google Nearby Connections API พร้อมการส่งต่อข้อความหลายทอด (Multi-hop Relay) และระบบคนเดินสาร (Data Mule) สำหรับโครงข่ายที่ขาดตอน การเข้ารหัสลับข้อมูลจากต้นทางถึงปลายทาง (End-to-End Encryption: E2EE) ด้วย X25519 ECDH, AES-256-CTR และ HMAC-SHA256 แบบ Encrypt-then-MAC ที่รักษาความลับไปข้างหน้า (Perfect Forward Secrecy) ระบบแผนที่ดิจิทัลและการนำทางไปยังสถานพยาบาลแบบออฟไลน์ด้วยระบบจัดเก็บชิ้นส่วนแผนที่ (Tile Caching) ร่วมกับสูตร Haversine และ Initial Bearing การบูรณาการข้อมูลผ่าน Overpass API, Longdo Map API, OSRM Routing API และ SerpApi ระบบตรวจวัดสภาพอากาศและดัชนีคุณภาพอากาศ (PM2.5) ผ่าน Open-Meteo API ระบบแจ้งเตือนฉุกเฉินคู่ขนาน (Dual-Channel SOS ผ่าน SMS และ Mesh) ระบบตรวจสอบความปลอดภัยอัตโนมัติ (Auto Safety Check-in) ข้อมูลการแพทย์ส่วนบุคคล (Medical ID) และคลังคู่มือการปฐมพยาบาล 12 สถานการณ์พร้อมระบบเสียงสังเคราะห์ (Text-to-Speech) และสัญญาณไฟฉายรหัสมอร์สฉุกเฉิน
+โครงงานนี้มีวัตถุประสงค์เพื่อวิจัยและพัฒนาแอปพลิเคชันระบบสนับสนุนความปลอดภัยส่วนบุคคลบนสมาร์ตโฟน (BANTAWAN) เพื่อช่วยในการเฝ้าระวังภัย แจ้งเตือน และสื่อสารฉุกเฉินในสภาวะวิกฤต โดยเฉพาะอย่างยิ่งในพื้นที่ที่ขาดแคลนหรือสูญเสียสัญญาณอินเทอร์เน็ตและเครือข่ายโทรคมนาคม (Off-Grid Environment) แอปพลิเคชันถูกพัฒนาขึ้นบนระบบปฏิบัติการสมาร์ตโฟนแบบข้ามแพลตฟอร์มด้วยเฟรมเวิร์ก Flutter ภายใต้สถาปัตยกรรมแบบ Offline-First โดยมีความสามารถหลัก 10 ประการ ได้แก่ ระบบสื่อสารแชตฉุกเฉินไร้เซิร์ฟเวอร์ผ่านเครือข่ายเฉพาะกิจ Peer-to-Peer Mesh Network บนเทคโนโลยีบลูทูธพลังงานต่ำ (BLE) และ Wi-Fi Direct ร่วมกับ Google Nearby Connections API พร้อมการส่งต่อข้อความหลายทอด (Multi-hop Relay) และระบบคนเดินสาร (Data Mule) สำหรับโครงข่ายที่ขาดตอน การเข้ารหัสลับข้อมูลจากต้นทางถึงปลายทาง (End-to-End Encryption: E2EE) ด้วย X25519 ECDH, AES-256-CTR และ HMAC-SHA256 แบบ Encrypt-then-MAC โดยสร้างคู่กุญแจ X25519 ชั่วคราวฝั่งผู้ส่งสำหรับแต่ละข้อความ ระบบแผนที่ดิจิทัลและการนำทางไปยังสถานพยาบาลแบบออฟไลน์ด้วยระบบจัดเก็บชิ้นส่วนแผนที่ (Tile Caching) ร่วมกับสูตร Haversine และ Initial Bearing การบูรณาการข้อมูลผ่าน Overpass API, Longdo Map API และ OSRM Routing API ระบบตรวจวัดสภาพอากาศและดัชนีคุณภาพอากาศ (PM2.5) ผ่าน Open-Meteo API ระบบแจ้งเตือนฉุกเฉินคู่ขนาน (Dual-Channel SOS ผ่าน SMS และ Mesh) ระบบตรวจสอบความปลอดภัยอัตโนมัติ (Auto Safety Check-in) ข้อมูลการแพทย์ส่วนบุคคล (Medical ID) และคลังคู่มือการปฐมพยาบาล 12 สถานการณ์พร้อมระบบเสียงสังเคราะห์ (Text-to-Speech) และสัญญาณไฟฉายรหัสมอร์สฉุกเฉิน
 
-จากการทดสอบประสิทธิภาพการทำงานของระบบ พบว่า ระบบการสื่อสารไร้สายแบบ P2P Mesh Network ในสภาวะตัดขาดจากอินเทอร์เน็ต สามารถค้นหาอุปกรณ์ข้างเคียงและส่งต่อข้อความได้สำเร็จผ่านโหนดกลางทางสูงสุด 5 ทอด โดยมีอัตราความสำเร็จในการส่งข้อความร้อยละ 94.50 และมีความหน่วงเวลาเฉลี่ย 1.42 วินาทีในระยะ 3 ทอด การประยุกต์ใช้โปรโตคอล Smart Reverse-Path Unicast ACK ช่วยลดภาระการกระจายสัญญาณซ้ำซ้อนในเครือข่ายลงได้ถึงร้อยละ 81.50 ด้านความมั่นคงปลอดภัย สถาปัตยกรรม E2EE V5 สามารถป้องกันการดักฟัง การปลอมแปลง และการโจมตีแบบส่งข้อมูลซ้ำ (Replay Attack) ได้อย่างสมบูรณ์ ด้านการนำทาง ระบบสามารถดึงพิกัดและนำทางไปยังสถานพยาบาลที่ใกล้ที่สุดได้แม่นยำแม้ในสภาวะออฟไลน์ด้วยอัตราเร็วในการอ่านแคชจากหน่วยความจำภายใน และการออกแบบส่วนต่อประสานผู้ใช้ด้วยธีมมืดคอนทราสต์สูงสำหรับจอภาพ OLED (High-Contrast OLED Dark Theme) ช่วยประหยัดพลังงานแบตเตอรี่ในโหมดฉุกเฉินลงได้ถึงร้อยละ 63.80 ระบบสนับสนุนความปลอดภัยส่วนบุคคลนี้จึงช่วยเพิ่มโอกาสในการรอดชีวิต การขอความช่วยเหลือ และการปฐมพยาบาลเบื้องต้นในภาวะภัยพิบัติได้อย่างมีประสิทธิภาพ
+ผลการประเมินประสิทธิภาพของระบบสื่อสารเมช (อัตราความสำเร็จในการส่งข้อความ ความหน่วงเวลา และปริมาณแพ็กเก็ตควบคุมของกลไก Reverse-Path Unicast ACK) ผลการทดสอบแผนที่ออฟไลน์ และอัตราการใช้พลังงาน [รอผลทดสอบ] ส่วนความถูกต้องเชิงตรรกะของซอฟต์แวร์ได้รับการตรวจสอบด้วยชุดทดสอบอัตโนมัติ 13 ไฟล์ รวม 70 กรณีทดสอบ ซึ่งผ่านทั้งหมดเมื่อรันด้วยคำสั่ง flutter test เมื่อวันที่ 10 ตุลาคม พ.ศ. 2569 ทั้งนี้ชุดทดสอบดังกล่าวทำงานบน Dart VM ของเครื่องพัฒนา ไม่ได้ทดสอบฮาร์ดแวร์ไร้สายและเซนเซอร์บนอุปกรณ์จริง
 
 **คำสำคัญ:** ความปลอดภัยส่วนบุคคล, เครือข่ายไร้เซิร์ฟเวอร์, การสื่อสารฉุกเฉิน, เครือข่ายเมช, การเข้ารหัสลับข้อมูล, ระบบสารสนเทศภูมิศาสตร์, สถาปัตยกรรมออฟไลน์เป็นหลัก
 
@@ -167,9 +167,9 @@ MR. FARUK SENSAH &emsp;&emsp; Code 166404140074
 
 </div>
 
-This project aims to research and develop a personal safety support system application on smartphones, designated as "BANTAWAN", to facilitate threat surveillance, emergency alerting, and crisis communication, particularly in disaster scenarios characterized by the complete disruption of telecommunication and Internet infrastructure (Off-Grid Environment). Developed on a cross-platform architecture using the Flutter framework under the Offline-First paradigm, the system incorporates ten core functional capabilities: serverless emergency communication through peer-to-peer (P2P) mobile ad-hoc mesh networks utilizing Bluetooth Low Energy (BLE) and Wi-Fi Direct via Google Nearby Connections API, integrated with controlled flooding multi-hop packet routing and Store-Carry-and-Forward delay-tolerant networking (Data Mule); robust End-to-End Encryption (E2EE V5) utilizing X25519 Elliptic Curve Diffie-Hellman (ECDH) for ephemeral key exchange providing Perfect Forward Secrecy, AES-256 in Counter Mode (CTR), and HMAC-SHA256 under the Encrypt-then-MAC paradigm; offline digital cartography and nearest medical facility navigation utilizing hierarchical tile caching, the Haversine spherical distance formula, and initial bearing tracking, backed by Overpass API, Longdo Map API, OSRM Routing Engine, and SerpApi; ambient weather and PM2.5 air quality surveillance via Open-Meteo API; dual-channel SOS alerting (SMS and local mesh broadcast); recurring Auto Safety Check-in monitoring; decentralized on-device Medical ID storage; and an offline 12-scenario first-aid encyclopedia augmented by text-to-speech audio guidance and optical SOS Morse code strobe signaling.
+This project aims to research and develop a personal safety support system application on smartphones, designated as "BANTAWAN", to facilitate threat surveillance, emergency alerting, and crisis communication, particularly in disaster scenarios characterized by the complete disruption of telecommunication and Internet infrastructure (Off-Grid Environment). Developed on a cross-platform architecture using the Flutter framework under the Offline-First paradigm, the system incorporates ten core functional capabilities: serverless emergency communication through peer-to-peer (P2P) mobile ad-hoc mesh networks utilizing Bluetooth Low Energy (BLE) and Wi-Fi Direct via Google Nearby Connections API, integrated with controlled flooding multi-hop packet routing and Store-Carry-and-Forward delay-tolerant networking (Data Mule); robust End-to-End Encryption (E2EE V5) utilizing X25519 Elliptic Curve Diffie-Hellman (ECDH) with a fresh sender-side ephemeral key pair for each message, AES-256 in Counter Mode (CTR), and HMAC-SHA256 under the Encrypt-then-MAC paradigm; offline digital cartography and nearest medical facility navigation utilizing hierarchical tile caching, the Haversine spherical distance formula, and initial bearing tracking, backed by Overpass API, Longdo Map API, and OSRM Routing Engine; ambient weather and PM2.5 air quality surveillance via Open-Meteo API; dual-channel SOS alerting (SMS and local mesh broadcast); recurring Auto Safety Check-in monitoring; decentralized on-device Medical ID storage; and an offline 12-scenario first-aid encyclopedia augmented by text-to-speech audio guidance and optical SOS Morse code strobe signaling.
 
-Empirical evaluation demonstrated that the P2P mesh network successfully discovers adjacent nodes and relays emergency payloads up to 5 hops under off-grid conditions, achieving an overall packet delivery ratio of 94.50% and an average multi-hop latency of 1.42 seconds at 3 hops. The deployment of a Smart Reverse-Path Unicast ACK mechanism reduced redundant network transmission overhead by 81.50% compared to conventional flooding acknowledgments. The cryptographic architecture verified 100% resistance against packet eavesdropping, bit-flipping tampering, and replay attacks via a synchronized dual-layer nonce filter. In offline geographic navigation, the system demonstrated near-instantaneous offline POI spatial retrieval, while the high-contrast AMOLED dark interface achieved a 63.80% reduction in display power consumption under critical energy-saving states. The proposed smartphone-based personal safety platform significantly enhances civilian survival likelihood, emergency response coordination, and pre-hospital first aid delivery in severe crisis environments.
+Field results for the mesh communication layer (delivery ratio, latency, and control-packet overhead of the Reverse-Path Unicast ACK mechanism), offline map performance, and power consumption are [pending test results]. The logical correctness of the software was checked with 13 automated test files comprising 70 test cases, all of which passed when run with flutter test on 10 October 2026. These tests run on the host Dart VM and do not exercise the wireless hardware or sensors on physical devices.
 
 **Keywords:** Personal Security, Serverless Networks, Emergency Communications, Mobile Mesh Networks, End-to-End Encryption, Geographic Information Systems, Offline-First Architecture
 
@@ -279,11 +279,20 @@ ABSTRACT .......................................................................
 &emsp;2.9 สรุปบทที่ 2 ........................................................................................................................ 57  
 <br>
 
-**บทที่ 3 วิธีการดำเนินงานและสถาปัตยกรรมระบบ** ....................................................................... 59  
-&emsp;3.1 แผนการดำเนินงานพัฒนาโครงงาน (Gantt Chart 17 สัปดาห์) ................................................. 59  
-&emsp;3.2 สถาปัตยกรรมระบบ 4 เลเยอร์หลัก ...................................................................................... 60  
-&emsp;3.3 การออกแบบฐานข้อมูลภายใน (Data Dictionary SQLite V6) ................................................. 62  
-&emsp;3.4 ขั้นตอนการทำงานของโปรโตคอลสื่อสารเมชและการเข้ารหัส ..................................................... 66  
+**บทที่ 3 วิธีการดำเนินงานและการออกแบบสถาปัตยกรรมระบบ** ....................................................... 59  
+&emsp;3.1 ระเบียบวิธีและแผนการดำเนินงาน (Development Methodology & Work Plan) .......................... 59  
+&emsp;3.2 การวิเคราะห์ความต้องการของระบบ (Requirements Analysis) ............................................ 61  
+&emsp;3.3 สถาปัตยกรรมระบบ 4 เลเยอร์ (4-Layer System Architecture) ............................................. 63  
+&emsp;3.4 แผนภาพยูสเคสและกลุ่มผู้ใช้งาน (Use Case Diagram & Actor Modeling) ................................ 65  
+&emsp;3.5 การออกแบบขั้นตอนการทำงานของระบบ (System Workflows & Sequence Diagrams) ................. 67  
+&emsp;3.6 การออกแบบโปรโตคอลโครงข่ายเมช (Mesh Network Protocol Design) ................................... 70  
+&emsp;3.7 การออกแบบความมั่นคงปลอดภัยและการเข้ารหัสลับ (Security & Cryptography Design) ................. 73  
+&emsp;3.8 การออกแบบฐานข้อมูลและพจนานุกรมข้อมูล (Database Schema & Data Dictionary) ................. 76  
+&emsp;3.9 การออกแบบสายการประมวลผลแผนที่และตำแหน่งออฟไลน์ (Offline GIS & Location Pipeline) ........ 79  
+&emsp;3.10 การออกแบบส่วนต่อประสานผู้ใช้ทางยุทธวิธี (Tactical User Interface Design) ........................ 81  
+&emsp;3.11 ซอร์สโค้ดส่วนแกนของระบบ (Core Implementation Code Snippets) ................................... 83  
+&emsp;3.12 แผนการทดสอบระบบ (System Test Plan) ....................................................................... 86  
+&emsp;3.13 สรุปบทที่ 3 (Chapter Summary) ..................................................................................... 88  
 <br>
 
 **บทที่ 4 ผลการทดลองและการทดสอบระบบ** ............................................................................... 71  
@@ -327,12 +336,6 @@ ABSTRACT .......................................................................
 ตารางที่ 2.2 สรุปส่วนต่อประสานโปรแกรมประยุกต์ภายนอก (External APIs) และกลไกสำรอง ................ 45  
 ตารางที่ 2.3 การเปรียบเทียบคุณสมบัติเชิงเทคนิคระหว่างระบบ BANTAWAN กับระบบสื่อสารออฟไลน์อื่น .. 55  
 ตารางที่ 2.4 ความสัมพันธ์ระหว่างปัญหาในภาวะวิกฤต เทคโนโลยีที่เลือกใช้ และข้อแลกเปลี่ยนทางวิศวกรรม 57  
-ตารางที่ 3.1 แผนการดำเนินงานพัฒนาโครงงานตลอดภาคการศึกษา (17 สัปดาห์) ................................. 59  
-ตารางที่ 3.2 พจนานุกรมข้อมูลตารางข้อความการสนทนา (`messages`) .............................................. 62  
-ตารางที่ 3.3 พจนานุกรมข้อมูลตารางแพ็กเก็ตที่รอการส่งต่อ (`pending_messages`) ............................ 63  
-ตารางที่ 3.4 พจนานุกรมข้อมูลตารางตรวจสอบแพ็กเก็ตที่ผ่านการประมวลผล (`processed_packets`) ...... 64  
-ตารางที่ 3.5 พจนานุกรมข้อมูลตารางประกาศสาธารณะในเครือข่ายเมช (`mesh_notices`) ..................... 64  
-ตารางที่ 3.6 พจนานุกรมข้อมูลตารางซองจดหมายคนเดินสาร (`mule_envelopes`) ................................ 65  
 ตารางที่ 4.1 ผลการทดสอบอัตราการส่งข้อความสำเร็จและความหน่วงเวลาตามจำนวน Hop .................... 73  
 ตารางที่ 4.2 การเปรียบเทียบปริมาณทราฟฟิกแพ็กเก็ตระหว่าง Flooding ACK กับ Reverse-Path ACK ...... 75  
 ตารางที่ 4.3 สรุปผลการทดสอบชุดทดสอบอัตโนมัติ (Automated Unit & Service Tests) ....................... 83  
@@ -361,8 +364,15 @@ ABSTRACT .......................................................................
 รูปที่ 2.11 สายการประมวลผลและการรวมข้อมูลสถานพยาบาลออฟไลน์ (POI Processing Pipeline) ......... 38  
 รูปที่ 2.12 แผนภาพแบบจำลองความสัมพันธ์ของข้อมูล (Entity-Relationship Diagram) ใน SQLite V6 .... 51  
 รูปที่ 3.1 สถาปัตยกรรม 4 เลเยอร์หลักของระบบ BANTAWAN ............................................................ 60  
-รูปที่ 3.2 แผนผังกระบวนการแลกเปลี่ยนกุญแจและการเข้ารหัสข้อความส่งออก ..................................... 67  
-รูปที่ 3.3 แผนผังกระบวนการตรวจสอบความสดใหม่และถอดรหัสข้อความขาเข้า ................................... 69  
+รูปที่ 3.2 แผนภาพ Use Case Diagram แสดงความสัมพันธ์ระหว่างผู้ใช้งานและระบบ BANTAWAN ........... 66  
+รูปที่ 3.3 แผนภาพ Sequence Diagram การส่งสัญญาณขอความช่วยเหลือฉุกเฉิน (SOS Emergency) ....... 68  
+รูปที่ 3.4 แผนภาพ Sequence Diagram การสื่อสารแชตออฟไลน์และการส่งตอบรับย้อนรอย (RPRT ACK) ... 69  
+รูปที่ 3.5 แผนภาพ Sequence Diagram ระบบตรวจเช็กความปลอดภัยอัตโนมัติ (Safety Check-in Flow) .... 70  
+รูปที่ 3.6 แผนภาพ Sequence Diagram ขั้นตอนการเข้ารหัสข้อมูลขาออก (Outbound Encryption Flow) .... 74  
+รูปที่ 3.7 แผนภาพ Sequence Diagram ขั้นตอนการตรวจสอบและถอดรหัสข้อมูลขาเข้า (Inbound Decryption) 75  
+รูปที่ 3.8 แผนภาพ Entity-Relationship Diagram (ERD) ของฐานข้อมูล SQLite V7 ............................ 77  
+รูปที่ 3.9 แผนผังการนำทางระหว่างหน้าจอของระบบ BANTAWAN (Screen Flow Navigation) ............... 82  
+รูปที่ 3.10 แผนภาพผังกรณีทดสอบความมั่นคงปลอดภัยของระบบ BANTAWAN ................................... 87  
 รูปที่ 4.1 แผนภาพการกระจายตัวของโหนดทดสอบในพื้นที่ภาคสนาม .................................................. 72  
 รูปที่ 4.2 กราฟเปรียบเทียบอัตราการส่งสำเร็จและความหน่วงเวลาตามจำนวน Hop ................................. 74  
 รูปที่ 4.3 กราฟเปรียบเทียบการสิ้นเปลืองพลังงานแบตเตอรี่ระหว่างธีมสว่างและธีมมืด AMOLED ............. 81  

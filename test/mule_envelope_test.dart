@@ -16,6 +16,7 @@ void main() {
         payloadIv: 'IV_BASE64',
         payloadAuthTag: 'TAG_BASE64',
         senderSignature: 'SIG_BASE64',
+        recipientCallsign: 'Bob Custom Call',
         isUrgentSOS: true,
         createdAt: now,
         expiresAt: expiry,
@@ -25,10 +26,12 @@ void main() {
 
       expect(envelope.isExpired, isFalse);
       expect(envelope.isUrgentSOS, isTrue);
+      expect(envelope.recipientCallsign, 'Bob Custom Call');
       expect(envelope.estimatedSizeBytes, greaterThan(0));
 
       final map = envelope.toMap();
       expect(map['envelopeId'], 'env_test_12345');
+      expect(map['recipientCallsign'], 'Bob Custom Call');
       expect(map['isUrgentSOS'], 1);
 
       final restored = MuleEnvelope.fromMap(map);
@@ -36,10 +39,15 @@ void main() {
       expect(restored.senderNodeId, envelope.senderNodeId);
       expect(restored.senderCallsign, envelope.senderCallsign);
       expect(restored.recipientNodeId, envelope.recipientNodeId);
+      expect(restored.recipientCallsign, 'Bob Custom Call');
       expect(restored.encryptedPayload, envelope.encryptedPayload);
       expect(restored.isUrgentSOS, isTrue);
       expect(restored.hopCarryCount, 1);
       expect(restored.status, 'CARRIED');
+
+      // Test copyWith recipientCallsign
+      final copied = envelope.copyWith(recipientCallsign: 'Doctor Somsak');
+      expect(copied.recipientCallsign, 'Doctor Somsak');
     });
 
     test('JSON serialization for network transmission works properly', () {

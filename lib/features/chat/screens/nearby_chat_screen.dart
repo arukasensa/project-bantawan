@@ -714,9 +714,7 @@ class _NearbyChatScreenState extends State<NearbyChatScreen>
                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
                     icon: Icon(
                       isBridge ? Icons.alt_route_rounded : Icons.radar_rounded,
-                      color: isBridge
-                          ? Colors.purpleAccent
-                          : (directCount > 0 ? Colors.greenAccent : Colors.cyanAccent),
+                      color: isBridge ? Colors.purpleAccent : Colors.cyanAccent,
                       size: 20,
                     ),
                     tooltip: 'สถานะเครือข่าย Mesh Relay ($directCount ลิงก์)',
@@ -732,7 +730,7 @@ class _NearbyChatScreenState extends State<NearbyChatScreen>
                       child: Container(
                         padding: const EdgeInsets.all(3),
                         decoration: BoxDecoration(
-                          color: isBridge ? Colors.purpleAccent : Colors.greenAccent,
+                          color: isBridge ? Colors.purpleAccent : Colors.cyanAccent,
                           shape: BoxShape.circle,
                         ),
                         constraints: const BoxConstraints(
@@ -1690,7 +1688,7 @@ class _NearbyChatScreenState extends State<NearbyChatScreen>
       final bool hasKey = peer.publicKeyHex.isNotEmpty || storedTrust != null;
 
       final Color statusColor = isDirect
-          ? Colors.greenAccent
+          ? Colors.cyanAccent
           : (status == PeerConnectionStatus.relayed
                 ? Colors.purpleAccent
                 : Colors.white38);
@@ -1719,7 +1717,7 @@ class _NearbyChatScreenState extends State<NearbyChatScreen>
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: isDirect
-                ? Colors.blueAccent.withValues(alpha: 0.25)
+                ? Colors.cyanAccent.withValues(alpha: 0.25)
                 : (isOffline
                       ? Colors.white10
                       : Colors.purpleAccent.withValues(alpha: 0.2)),
@@ -1735,7 +1733,7 @@ class _NearbyChatScreenState extends State<NearbyChatScreen>
             children: [
               CircleAvatar(
                 backgroundColor: isDirect
-                    ? Colors.blueAccent.withValues(alpha: 0.2)
+                    ? Colors.cyanAccent.withValues(alpha: 0.2)
                     : (isOffline
                           ? Colors.white.withValues(alpha: 0.08)
                           : Colors.purpleAccent.withValues(alpha: 0.2)),
@@ -1745,7 +1743,7 @@ class _NearbyChatScreenState extends State<NearbyChatScreen>
                       : '?',
                   style: TextStyle(
                     color: isDirect
-                        ? Colors.blueAccent
+                        ? Colors.cyanAccent
                         : (isOffline ? Colors.white54 : Colors.purpleAccent),
                     fontWeight: FontWeight.bold,
                   ),
@@ -1836,7 +1834,7 @@ class _NearbyChatScreenState extends State<NearbyChatScreen>
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
                   color: isDirect
-                      ? Colors.blueAccent.withValues(alpha: 0.15)
+                      ? Colors.cyanAccent.withValues(alpha: 0.15)
                       : (isOffline
                             ? Colors.white.withValues(alpha: 0.05)
                             : Colors.purpleAccent.withValues(alpha: 0.15)),
@@ -1848,7 +1846,7 @@ class _NearbyChatScreenState extends State<NearbyChatScreen>
                       : (isOffline ? 'Offline' : '${peer.hopCount} hops'),
                   style: TextStyle(
                     color: isDirect
-                        ? Colors.blueAccent
+                        ? Colors.cyanAccent
                         : (isOffline ? const Color(0xFF94A3B8) : Colors.purpleAccent),
                     fontSize: 10.5,
                     fontWeight: FontWeight.w600,
@@ -2854,7 +2852,7 @@ class _NearbyChatScreenState extends State<NearbyChatScreen>
                     ),
                     const SizedBox(height: 10),
                     const Text(
-                      'ข้อความ รูปภาพ และเสียงทั้งหมดถูกเข้ารหัสบนเครื่องของคุณด้วยโปรโตคอล X25519 ECDH และ AES-256-GCM ปลายทางเท่านั้นที่สามารถถอดรหัสได้ แม้โหนดกลางทางใน Mesh จะช่วยส่งต่อ แต่ไม่สามารถอ่านข้อมูลได้',
+                      'ข้อความ รูปภาพ และเสียงทั้งหมดถูกเข้ารหัสบนเครื่องของคุณด้วยโปรโตคอล Ephemeral-Static ECDH (X25519) และ AES-256-CTR (+ HMAC-SHA256 Encrypt-then-MAC) ปลายทางเท่านั้นที่สามารถถอดรหัสได้ แม้โหนดกลางทางใน Mesh จะช่วยส่งต่อ แต่ไม่สามารถอ่านข้อมูลได้',
                       style: TextStyle(
                         color: Colors.white60,
                         fontSize: 11.5,

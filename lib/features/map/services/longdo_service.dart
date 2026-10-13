@@ -22,6 +22,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
+import '../../../core/config/app_secrets.dart';
 
 /// 📦 โมเดลเก็บข้อมูลอุบัติเหตุหรือเหตุการณ์บนท้องถนนจาก Longdo Traffic API
 class LongdoIncident {
@@ -41,7 +42,8 @@ class LongdoIncident {
 /// 🏛️ คลาสบริการดึงข้อมูลแผนที่และสภาพจราจรจาก Longdo Map API (LongdoService)
 class LongdoService {
   /// 🔑 API Key สำหรับยืนยันตัวตนกับ Longdo Map Services
-  static const String _apiKey = 'dbdf5b58f8ab78d6646afdfc7bfdc2bc';
+  /// อ่านจาก --dart-define (LONGDO_API_KEY) ผ่าน AppSecrets ไม่ฝังในซอร์สโค้ด
+  static const String _apiKey = AppSecrets.longdoApiKey;
 
   /// 🌐 Base URL ของ Longdo REST API Services
   static const String _baseUrl = 'https://api.longdo.com/map/services';

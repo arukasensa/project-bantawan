@@ -558,7 +558,7 @@ class _BantawanSettingsSheetState extends State<BantawanSettingsSheet> {
         _buildLayerCard(
           layerNumber: "2",
           title: "End-to-End Encryption (E2EE)",
-          description: "โปรโตคอล X25519 ECDH + HKDF-SHA256 + AES-256-GCM เข้ารหัสเฉพาะคู่สนทนา โหนดกลางทางอ่านไม่ได้",
+          description: "โปรโตคอล Ephemeral-Static ECDH (X25519) + HKDF-SHA256 + AES-256-CTR (+ HMAC-SHA256 Encrypt-then-MAC) เข้ารหัสเฉพาะคู่สนทนา โหนดกลางทางอ่านไม่ได้",
           color: Colors.greenAccent,
         ),
         _buildLayerCard(

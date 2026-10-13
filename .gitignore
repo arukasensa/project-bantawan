@@ -58,3 +58,6 @@ check_*.dart
 
 # Build analysis output
 analysis_output.txt
+
+# API keys / secrets (??? --dart-define-from-file=config/secrets.json)
+config/secrets.json

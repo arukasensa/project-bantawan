@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter1/l10n/generated/app_localizations.dart';
 import '../models/mule_envelope.dart';
+import '../services/identity_service.dart';
 import '../services/nearby_service.dart';
 import 'tactical_callsign_text.dart';
 
@@ -113,25 +114,36 @@ class DataMuleBagSheet extends StatelessWidget {
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.amberAccent.withValues(alpha: 0.2),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  isThai
-                                      ? '${envelopes.length} ซอง'
-                                      : '${envelopes.length} ${envelopes.length == 1 ? 'envelope' : 'envelopes'}',
-                                  style: const TextStyle(
-                                    color: Colors.amberAccent,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
+                              Builder(
+                                builder: (context) {
+                                  final carriedCount = envelopes.where((e) => e.status == 'CARRIED').length;
+                                  final deliveredCount = envelopes.where((e) => e.status == 'DELIVERED').length;
+                                  final labelText = deliveredCount > 0
+                                      ? (isThai ? '$carriedCount นำส่ง • $deliveredCount สำเร็จ' : '$carriedCount active • $deliveredCount done')
+                                      : (isThai
+                                          ? '${envelopes.length} ซอง'
+                                          : '${envelopes.length} ${envelopes.length == 1 ? 'envelope' : 'envelopes'}');
+                                  return Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: deliveredCount > 0
+                                          ? Colors.greenAccent.withValues(alpha: 0.2)
+                                          : Colors.amberAccent.withValues(alpha: 0.2),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      labelText,
+                                      style: TextStyle(
+                                        color: deliveredCount > 0 ? Colors.greenAccent : Colors.amberAccent,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
                             ],
                           ),
@@ -275,9 +287,39 @@ class DataMuleBagSheet extends StatelessWidget {
     );
   }
 
+  /// 🏷️ ค้นหาชื่อจริงของผู้รับตามลำดับความน่าเชื่อถือ:
+  /// 1. ชื่อที่ผู้ส่งระบุไว้ในซองจดหมาย (env.recipientCallsign)
+  /// 2. ชื่อที่ตรวจพบล่าสุดในเครือข่าย Mesh (service.discoveredMeshPeers)
+  /// 3. ชื่อที่บันทึกไว้ในสมุดบันทึกโหนด (IdentityService)
+  /// 4. Fallback เป็น Tactical Callsign เฉพาะเมื่อไม่พบชื่อใดๆ เลย
+  String _resolveRecipientName(MuleEnvelope env) {
+    final envCallsign = env.recipientCallsign.trim();
+    if (envCallsign.isNotEmpty &&
+        !envCallsign.startsWith('Survivor #') &&
+        envCallsign.toLowerCase() != 'survivor') {
+      return envCallsign;
+    }
+    final peer = service.discoveredMeshPeers[env.recipientNodeId];
+    if (peer != null &&
+        peer.peerName.trim().isNotEmpty &&
+        !peer.peerName.trim().startsWith('Survivor #') &&
+        peer.peerName.trim().toLowerCase() != 'survivor') {
+      return peer.peerName.trim();
+    }
+    final trust = IdentityService.instance.getStoredTrust(env.recipientNodeId);
+    if (trust != null &&
+        trust.displayName.trim().isNotEmpty &&
+        !trust.displayName.trim().startsWith('Survivor #') &&
+        trust.displayName.trim().toLowerCase() != 'survivor') {
+      return trust.displayName.trim();
+    }
+    return NearbyService.generateTacticalCallsign(env.recipientNodeId);
+  }
+
   Widget _buildEnvelopeCard(BuildContext context, MuleEnvelope env, bool isThai) {
     final hoursLeft = env.expiresAt.difference(DateTime.now()).inHours;
-    final recipientCallsign = NearbyService.generateTacticalCallsign(env.recipientNodeId);
+    final recipientCallsign = _resolveRecipientName(env);
+    final isDelivered = env.status == 'DELIVERED';
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -285,9 +327,11 @@ class DataMuleBagSheet extends StatelessWidget {
         color: Colors.white.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: env.isUrgentSOS
-              ? Colors.redAccent.withValues(alpha: 0.4)
-              : Colors.amberAccent.withValues(alpha: 0.25),
+          color: isDelivered
+              ? Colors.greenAccent.withValues(alpha: 0.35)
+              : (env.isUrgentSOS
+                  ? Colors.redAccent.withValues(alpha: 0.4)
+                  : Colors.amberAccent.withValues(alpha: 0.25)),
         ),
       ),
       child: Column(
@@ -298,26 +342,36 @@ class DataMuleBagSheet extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: env.isUrgentSOS
-                      ? Colors.redAccent.withValues(alpha: 0.2)
-                      : Colors.amberAccent.withValues(alpha: 0.15),
+                  color: isDelivered
+                      ? Colors.greenAccent.withValues(alpha: 0.15)
+                      : (env.isUrgentSOS
+                          ? Colors.redAccent.withValues(alpha: 0.2)
+                          : Colors.amberAccent.withValues(alpha: 0.15)),
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      env.isUrgentSOS ? Icons.warning_rounded : Icons.lock_rounded,
-                      color: env.isUrgentSOS ? Colors.redAccent : Colors.amberAccent,
+                      isDelivered
+                          ? Icons.check_circle_rounded
+                          : (env.isUrgentSOS ? Icons.warning_rounded : Icons.lock_rounded),
+                      color: isDelivered
+                          ? Colors.greenAccent
+                          : (env.isUrgentSOS ? Colors.redAccent : Colors.amberAccent),
                       size: 12,
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      env.isUrgentSOS
-                          ? (isThai ? '🚨 ข้อความฉุกเฉิน SOS' : '🚨 Emergency SOS')
-                          : (isThai ? '🔒 ซองจดหมาย E2EE' : '🔒 E2EE Envelope'),
+                      isDelivered
+                          ? (isThai ? '✅ ส่งมอบสำเร็จแล้ว' : '✅ Delivered')
+                          : (env.isUrgentSOS
+                              ? (isThai ? '🚨 ข้อความฉุกเฉิน SOS' : '🚨 Emergency SOS')
+                              : (isThai ? '🔒 ซองจดหมาย E2EE' : '🔒 E2EE Envelope')),
                       style: TextStyle(
-                        color: env.isUrgentSOS ? Colors.redAccent : Colors.amberAccent,
+                        color: isDelivered
+                            ? Colors.greenAccent
+                            : (env.isUrgentSOS ? Colors.redAccent : Colors.amberAccent),
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
                       ),
@@ -325,7 +379,7 @@ class DataMuleBagSheet extends StatelessWidget {
                   ],
                 ),
               ),
-              if (env.hopCarryCount > 0) ...[
+              if (!isDelivered && env.hopCarryCount > 0) ...[
                 const SizedBox(width: 6),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
@@ -349,17 +403,25 @@ class DataMuleBagSheet extends StatelessWidget {
               ],
               const Spacer(),
               Text(
-                hoursLeft > 0
-                    ? (isThai ? 'หมดอายุในอีก $hoursLeft ชม.' : 'Expires in ${hoursLeft}h')
-                    : (isThai ? 'ใกล้หมดอายุ' : 'Expiring soon'),
-                style: const TextStyle(color: Colors.white38, fontSize: 11),
+                isDelivered
+                    ? (isThai ? 'ส่งถึงมือแล้ว' : 'Delivered')
+                    : (hoursLeft > 0
+                        ? (isThai ? 'หมดอายุในอีก $hoursLeft ชม.' : 'Expires in ${hoursLeft}h')
+                        : (isThai ? 'ใกล้หมดอายุ' : 'Expiring soon')),
+                style: TextStyle(
+                  color: isDelivered ? Colors.greenAccent : Colors.white38,
+                  fontSize: 11,
+                  fontWeight: isDelivered ? FontWeight.w600 : FontWeight.normal,
+                ),
               ),
               const SizedBox(width: 6),
               IconButton(
                 constraints: const BoxConstraints(),
                 padding: EdgeInsets.zero,
                 icon: const Icon(Icons.delete_outline_rounded, color: Colors.white38, size: 18),
-                tooltip: isThai ? 'ทิ้งซองจดหมายนี้' : 'Discard this envelope',
+                tooltip: isDelivered
+                    ? (isThai ? 'ลบประวัตินี้' : 'Remove from history')
+                    : (isThai ? 'ทิ้งซองจดหมายนี้' : 'Discard this envelope'),
                 onPressed: () => _confirmDelete(context, env, isThai),
               ),
             ],
@@ -405,19 +467,35 @@ class DataMuleBagSheet extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.3),
+              color: isDelivered
+                  ? Colors.greenAccent.withValues(alpha: 0.08)
+                  : Colors.black.withValues(alpha: 0.3),
               borderRadius: BorderRadius.circular(8),
+              border: isDelivered
+                  ? Border.all(color: Colors.greenAccent.withValues(alpha: 0.2))
+                  : null,
             ),
             child: Row(
               children: [
-                const Icon(Icons.sensors_rounded, color: Colors.amberAccent, size: 13),
+                Icon(
+                  isDelivered ? Icons.done_all_rounded : Icons.sensors_rounded,
+                  color: isDelivered ? Colors.greenAccent : Colors.amberAccent,
+                  size: 13,
+                ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    isThai
-                        ? 'จะส่งมอบอัตโนมัติทันทีที่ตรวจพบเครื่องเป้าหมาย'
-                        : 'Will be automatically delivered once target peer is detected',
-                    style: const TextStyle(color: Colors.amberAccent, fontSize: 11),
+                    isDelivered
+                        ? (isThai
+                            ? 'ผู้รับได้รับข้อความแล้ว • จะล้างประวัติอัตโนมัติใน 3 วัน'
+                            : 'Delivered to recipient • Auto-purges in 3 days')
+                        : (isThai
+                            ? 'จะส่งมอบอัตโนมัติทันทีที่ตรวจพบเครื่องเป้าหมาย'
+                            : 'Will be automatically delivered once target peer is detected'),
+                    style: TextStyle(
+                      color: isDelivered ? Colors.greenAccent : Colors.amberAccent,
+                      fontSize: 11,
+                    ),
                   ),
                 ),
               ],
@@ -430,18 +508,26 @@ class DataMuleBagSheet extends StatelessWidget {
 
   void _confirmDelete(BuildContext context, MuleEnvelope env, bool isThai) {
     final l10n = AppLocalizations.of(context);
+    final isDelivered = env.status == 'DELIVERED';
+    final recipientCallsign = _resolveRecipientName(env);
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF161F2E),
         title: Text(
-          isThai ? 'ทิ้งซองจดหมายนี้?' : 'Discard this envelope?',
+          isDelivered
+              ? (isThai ? 'ลบประวัติซองจดหมายนี้?' : 'Remove from history?')
+              : (isThai ? 'ทิ้งซองจดหมายนี้?' : 'Discard this envelope?'),
           style: const TextStyle(color: Colors.white),
         ),
         content: Text(
-          isThai
-              ? 'ซองจดหมายที่ฝากไปส่งให้ ${env.recipientNodeId} จะถูกลบออกจากเครื่องของคุณ'
-              : 'The envelope addressed to ${env.recipientNodeId} will be removed from your device.',
+          isDelivered
+              ? (isThai
+                  ? 'ซองจดหมายนี้ส่งมอบสำเร็จแล้ว การลบจะนำออกจากประวัติในกระเป๋าของคุณทันที'
+                  : 'This envelope was already delivered. Removing will clear it from your bag history.')
+              : (isThai
+                  ? 'ซองจดหมายที่ฝากไปส่งให้ $recipientCallsign จะถูกลบออกจากเครื่องของคุณ'
+                  : 'The envelope addressed to $recipientCallsign will be removed from your device.'),
           style: const TextStyle(color: Colors.white70),
         ),
         actions: [
@@ -453,13 +539,17 @@ class DataMuleBagSheet extends StatelessWidget {
             ),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: isDelivered ? Colors.white24 : Colors.redAccent,
+            ),
             onPressed: () async {
               Navigator.pop(ctx);
               await service.deleteCarriedEnvelope(env.envelopeId);
             },
             child: Text(
-              isThai ? 'ลบออก' : 'Discard',
+              isDelivered
+                  ? (isThai ? 'ลบประวัติ' : 'Remove')
+                  : (isThai ? 'ลบออก' : 'Discard'),
               style: const TextStyle(color: Colors.white),
             ),
           ),

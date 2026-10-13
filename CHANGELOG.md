@@ -2,6 +2,26 @@
 
 เอกสารบันทึกประวัติการเปลี่ยนแปลงและการอัปเดตระบบของโครงการ **BANTAWAN**
 
+## [1.9.0] - 2026-10-13
+
+### 🌐 5-Hop Mesh Discovery, Multi-Carrier Data Mule & Link Stability
+- **Multi-Carrier Data Mule 5-Hop DTN Relay (`MuleEnvelope`)**:
+  - อัปเกรดค่าเริ่มต้นเพดานการส่งต่อของคนเดินสารจาก 3 ทอด เป็น **5 ทอด (`maxHops = 5`)** ในโมเดล `MuleEnvelope`, ฐานข้อมูล SQLite และฟังก์ชันส่งต่อของคนเดินสาร
+  - เพิ่มฟิลด์ `recipientCallsign` ในซองจดหมาย บันทึกชื่อจริง/นามเรียกขานของผู้รับ พร้อมอัปเกรดฐานข้อมูลเป็น **SQLite V8** พร้อมระบบ Auto-migration อัตโนมัติ
+  - เพิ่มการแสดงผลชื่อผู้รับจริงในหน้ารายการกระเป๋าคนเดินสาร (`DataMuleBagSheet`)
+- **5-Hop Mesh Peer Discovery & Routing Alignment (`NearbyService`)**:
+  - ขยายการประกาศตัวตน `PEER_ANNOUNCE` จากเดิม 3 ทอด เป็น **5 ทอด (`ttl: 5`)** สอดคล้องกับรัศมีแชทส่วนตัวเข้ารหัส (E2EE Private Chat) และสัญญาณขอความช่วยเหลือ SOS
+  - ขยายการซิงก์ข้ามสะพานรีเลย์ (`syncBridgeAnnounces`) เป็น `ttl: 4` และคำนวณ TTL ใน `syncPeersToNewNode` ด้วยสูตร `max(1, 6 - (peer.hopCount + 1))` ทำให้โหนดปลายทางระยะ 5 ทอด ปรากฏชื่อและสถานะ `RELAY 5 HOPS` บนหน้าจอได้แบบเรียลไทม์
+- **Direct Link Priority Guard & Stale Link Superseding**:
+  - เพิ่ม **Direct Link Priority Guard** ล็อกความสำคัญของลิงก์ต่อตรง (1 Hop / สีเขียว) ไม่ให้แพ็กเก็ตบรอดแคสต์รีเลย์มาเขียนทับหรือลดทอนสถานะ
+  - ลดเวลาเคลียร์ลิงก์ค้าง (**Stale Link Timeout**) จาก 8 วินาที เหลือ **3 วินาที** สำหรับการเปิด-ปิดเครื่องหรือเดินกลับเข้ามาเชื่อมต่อใหม่ได้อย่างรวดเร็ว
+  - เพิ่มระบบสะกิดเส้นทางด่วน **`REQUEST_BRIDGE_SYNC` (Instant Re-convergence Probe)** เมื่อหลุดจากสายต่อตรง ให้สลับเป็น 2-hop Relay ผ่านโหนดสะพานทันทีแบบไร้รอยต่อ
+  - แก้ไข **Ghost Node Bug** กำจัดเงื่อนไขเหมารวม พร้อมตรวจจับ `hopCount >= 99` ปรับสถานะเป็น Offline ทันทีเมื่อเครื่องปิดตัว
+- **Automated Testing Suite (83 Passing Tests)**:
+  - ผ่านการทดสอบ Unit & Integration Tests ครบทั้ง **83 การทดสอบ** (`+83: All tests passed!`) รวมถึงการทดสอบ 5-hop mule progression และ 5-hop relayed peer status resolution
+
+---
+
 ## [1.8.0] - 2026-10-10
 
 ### 🌐 100% Full Bilingual Localization Parity (TH / EN)
@@ -27,10 +47,10 @@
 ### 🛡️ Critical Security & Cryptography Upgrade
 - **E2EE V4 Industrial Engine (X25519 ECDH + HKDF-SHA256 + AES-256 FIPS 197)**: อัปเกรดเอนจินเข้ารหัสเป็นมาตรฐานอุตสาหกรรม **AES-256 Block Cipher Engine (FIPS 197 14-Rounds)** แทนระบบ Custom XOR เดิม ร่วมกับการแลกเปลี่ยนคีย์ด้วย **Curve25519 (X25519 ECDH)** และ **HKDF-SHA256 (RFC 5869)**
 - **NIST Standard AEAD Integrity Protection**: ตรวจสอบความถูกต้องและป้องกันการดัดแปลงข้อมูลด้วย HMAC-SHA256 AEAD Tag over 96-bit Nonce/IV + AES-256 Ciphertext (`ENC_V4::ephemeralPubHex::iv::aesCipher::mac`)
-- **Ephemeral-Static Perfect Forward Secrecy**: สุ่มสร้าง Ephemeral Key Pair สำหรับการส่งข้อความส่วนตัว ป้องกันโหนดกลางทาง (Silent Relay) ดักจับคำนวณหา Session Key
+- **Ephemeral-Static ECDH Key Exchange**: สุ่มสร้าง Ephemeral Key Pair สำหรับการส่งข้อความส่วนตัว ป้องกันโหนดกลางทาง (Silent Relay) ดักจับคำนวณหา Session Key
 - **Pure Dart Cryptography**: เขียนอัลกอริทึม AES-256 Block Cipher, X25519 Montgomery Ladder ($y^2 = x^3 + 486662x^2 + x \pmod{2^{255}-19}$) และ HKDF-SHA256 แบบ Pure Dart 100% ประมวลผลรวดเร็ว ทำงานออฟไลน์โดยไม่ต้องพึ่งพา Native External Libraries
 - **Fail-Closed Security Guard Policy**: ยกเลิกการตกกลับเป็น Plaintext เมื่อการเข้ารหัสล้มเหลว หากระบบเข้ารหัสขัดข้อง ระบบจะโยน `CryptoException` และระงับการส่งแพ็กเก็ตทันที ห้ามส่งข้อความแบบ Plaintext ลงคลื่นวิทยุเด็ดขาด (Security-by-Default / Fail-Closed Pattern)
-- **Zero-Knowledge Encrypted Private Location Payload**: แพ็กรวมพิกัด GPS (`latitude`, `longitude`), ชื่อผู้ส่ง และเนื้อหาลงใน **Inner Private Payload** แล้วเข้ารหัสด้วย AES-256-GCM ทั้งชุด โดยกำหนดค่าพิกัดบน Header ที่จะส่งผ่าน Silent Relay Node ให้เป็น `null` โหนดรีเลย์ตรงกลางจะมองเห็นเฉพาะข้อมูล Routing ที่จำเป็น (`id`, `senderId`, `recipientId`, `ttl`) เท่านั้น
+- **Zero-Knowledge Encrypted Private Location Payload**: แพ็กรวมพิกัด GPS (`latitude`, `longitude`), ชื่อผู้ส่ง และเนื้อหาลงใน **Inner Private Payload** แล้วเข้ารหัสด้วย AES-256-CTR (+ HMAC-SHA256 Encrypt-then-MAC) ทั้งชุด โดยกำหนดค่าพิกัดบน Header ที่จะส่งผ่าน Silent Relay Node ให้เป็น `null` โหนดรีเลย์ตรงกลางจะมองเห็นเฉพาะข้อมูล Routing ที่จำเป็น (`id`, `senderId`, `recipientId`, `ttl`) เท่านั้น
 - **Multi-Layer Anti-Replay Protection Engine**: เพิ่มระบบป้องกันการส่งข้อความย้อนรอย (Replay Attack) 3 ชั้น ได้แก่ 1) ตรวจสอบเวลา Freshness Window (ปฏิเสธแพ็กเก็ตที่หมดอายุเกิน 10 นาที) 2) ติดตาม Unique Nonce/Ephemeral Key (`_usedNonces`) ปฏิเสธการแอบอ้างคีย์ซ้ำ 3) ติดตาม Unique Message UUID (`_processedMessageIds`)
 - **RFC 4122 Standard UUID v4 Message ID**: อัปเกรดระบบสร้างไอดีประจำข้อความ (`NearbyMessage.id`) จากเดิมรูปแบบ `senderId_timestamp` เปลี่ยนเป็น **128-bit RFC 4122 UUID v4** (`550e8400-e29b-41d4-a716-446655440000`) ป้องกันปัญหาไอดีชนกัน (Collision) 100% แม้จะส่งข้อความรวดเร็วในระดับมิลลิวินาทีเดียวกัน
 - **LRU + TTL Bounded Cache Memory Safety**: เปลี่ยนโครงสร้างการเก็บ `_processedMessageIds` และ `_usedNonces` จากเดิม Set ปล่อยโตไม่จำกัด เป็น **LruMessageIdCache Engine** จำกัดขนาดแคชสูงสุด 1,000–2,000 รายการ (LRU Eviction) พร้อมระบบล้างข้อมูลเก่าอายุเกิน 15 นาทีอัตโนมัติ (TTL Purge) การันตีขนาดหน่วยความจำคงที่ ไม่เกิด Memory Leak ตลอดการใช้งาน

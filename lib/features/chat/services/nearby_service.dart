@@ -25,7 +25,7 @@ import 'chat_database_helper.dart';
 /// │      (UI / Offline Chat / SOS Alert / Location Pin)     │
 /// ├─────────────────────────────────────────────────────────┤
 /// │                   E2EE Security Layer                   │
-/// │   (CryptoMeshService: X25519 ECDH + HKDF + AES-256-GCM) │
+/// │   (CryptoMeshService: Ephemeral-Static ECDH + HKDF + AES-256-CTR + HMAC-SHA256) │
 /// ├─────────────────────────────────────────────────────────┤
 /// │                BANTAWAN Mesh Routing Engine             │
 /// │   (NearbyService: Multi-hop Relay + TTL + RPRT + Dedup)  │
@@ -344,6 +344,9 @@ class NearbyService extends ChangeNotifier {
   /// 🏷️ แคชชื่อของ Endpoint ที่อยู่ระหว่าง Handshake (endpointId -> peerDisplayName)
   final Map<String, String> _pendingPeerNames = {};
 
+  /// 🏷️ แคช Node ID ของ Endpoint ที่อยู่ระหว่าง Handshake (endpointId -> peerNodeId)
+  final Map<String, String> _pendingPeerNodeIds = {};
+
   /// 📜 ชุดบันทึกไอดีซองจดหมายคนเดินสารที่ส่งมอบถึงมือผู้รับแล้ว เพื่อรอแจ้งใบเสร็จให้ผู้ส่งต้นทาง
   final Set<String> _deliveredMuleReceipts = {};
 
@@ -365,6 +368,18 @@ class NearbyService extends ChangeNotifier {
           existingPeer.hopCount == 1 &&
           existingPeer.directEndpoint != null &&
           connectedDevices.containsKey(existingPeer.directEndpoint)) {
+        if (existingPeer.directEndpoint == endpointId) return true;
+        final lastAct = _endpointLastActivity[existingPeer.directEndpoint!] ?? existingPeer.lastSeen;
+        // ⚡ เร่งความเร็วการ Reconnect: ลด Stale Timeout เหลือ > 3 วินาที (จากเดิม 8 วินาที)
+        // เมื่อเครื่องเป้าหมายเปิดใหม่แล้วส่ง Beacon มา จะปลด Endpoint เก่าและจับคู่ทันที
+        if (DateTime.now().difference(lastAct).inSeconds > 3) {
+          debugPrint('[Nearby Reconnect] 🔄 Stale link ${existingPeer.directEndpoint} for $peerNodeId silent >3s. Superseding with $endpointId.');
+          try {
+            Nearby().disconnectFromEndpoint(existingPeer.directEndpoint!).catchError((_) => 0);
+          } catch (_) {}
+          _handleEndpointDisconnected(existingPeer.directEndpoint!, source: 'StaleLinkSuperseded');
+          return false;
+        }
         return true;
       }
     }
@@ -375,7 +390,24 @@ class NearbyService extends ChangeNotifier {
         lower.startsWith('survivor_') ||
         lower.startsWith('survivor #');
     if (!isGeneric) {
-      if (connectedDevices.containsValue(peerDisplayName)) return true;
+      if (connectedDevices.containsValue(peerDisplayName)) {
+        // ⚡ ตรวจสอบ Stale Link สำหรับชื่อแสดงผลเฉพาะบุคคล (Custom Callsign)
+        final oldEpEntry = connectedDevices.entries
+            .where((e) => e.value.toLowerCase() == lower && e.key != endpointId)
+            .firstOrNull;
+        if (oldEpEntry != null && _endpointLastActivity.containsKey(oldEpEntry.key)) {
+          final lastAct = _endpointLastActivity[oldEpEntry.key]!;
+          if (DateTime.now().difference(lastAct).inSeconds > 3) {
+            debugPrint('[Nearby Reconnect] 🔄 Stale name link ${oldEpEntry.key} for $peerDisplayName silent >3s. Superseding with $endpointId.');
+            try {
+              Nearby().disconnectFromEndpoint(oldEpEntry.key).catchError((_) => 0);
+            } catch (_) {}
+            _handleEndpointDisconnected(oldEpEntry.key, source: 'StaleNameLinkSuperseded');
+            return false;
+          }
+        }
+        return true;
+      }
       if (_pendingPeerNames.containsValue(peerDisplayName)) return true;
     }
     return false;
@@ -441,60 +473,61 @@ class NearbyService extends ChangeNotifier {
   /// ป้องกัน Ghost Node (สถานะค้าง): หากเครื่องเราไม่มีอุปกรณ์เชื่อมต่อตรงเหลืออยู่เลย
   /// หรือโหนดเงียบหายไปเกินเกณฑ์เวลา Heartbeat Timeout จะถือว่า Offline ทันที
   PeerConnectionStatus getPeerConnectionStatus(MeshPeer peer) {
-    // 1. หากเครื่องเราไม่มีบลูทูธเชื่อมต่อกับอุปกรณ์ใดๆ เลย โหนดทั้งหมดในโลกต้องเป็น Offline ทันที
-    if (connectedDevices.isEmpty) {
+    // 1. หากเครื่องเราไม่มีบลูทูธเชื่อมต่อกับอุปกรณ์ใดๆ เลย หรือโหนดถูกระบุว่าหลุด (hopCount >= 99) ต้องเป็น Offline ทันที
+    if (connectedDevices.isEmpty || peer.hopCount >= 99 || !peer.isReachable) {
       return PeerConnectionStatus.offline;
     }
 
     final diff = DateTime.now().difference(peer.lastSeen);
 
-    // 2. กรณีเป็น Direct BLE Node (1 hop)
+    // 2. 🟢 Direct Link Priority Guard:
+    // หากมี directEndpoint อยู่ใน connectedDevices แสดงว่าเป็น 1 Hop ต่อตรงแน่นอน 100%
+    if (peer.directEndpoint != null && connectedDevices.containsKey(peer.directEndpoint)) {
+      if (diff.inSeconds <= 45) {
+        return PeerConnectionStatus.direct;
+      }
+    }
+
+    final rEndpoint = _reversePathTable[peer.peerId];
+
+    // กรณีเป็น Direct BLE Node (1 hop)
     if (peer.hopCount == 1) {
-      // ⏱️ หากไม่ได้รับ Heartbeat/สัญญาณใดๆ เกิน 45 วินาที ถือว่าหลุดการเชื่อมต่อไปแล้ว (ป้องกันตัดหลุดเร็วเกินไป)
       if (diff.inSeconds > 45) {
         return PeerConnectionStatus.offline;
       }
       if (peer.directEndpoint != null && connectedDevices.containsKey(peer.directEndpoint)) {
         return PeerConnectionStatus.direct;
       }
-      // 🛡️ Auto-Heal: หาก Reverse Path Table ชี้ไปยัง endpoint ที่ยังต่ออยู่
-      final rEndpoint = _reversePathTable[peer.peerId];
-      if (rEndpoint != null && connectedDevices.containsKey(rEndpoint)) {
+      // ตรวจสอบกับชื่ออุปกรณ์ต่อตรง (กรณีโหนดต่อตรงแต่ Endpoint ID เปลี่ยน)
+      if (connectedDevices.containsValue(peer.peerName)) {
         return PeerConnectionStatus.direct;
       }
-      // 🛡️ Auto-Heal: หากมีอุปกรณ์ต่อตรง 1 เครื่องและเวลาไม่เกิน 45 วินาที
-      if (connectedDevices.length == 1 && diff.inSeconds <= 45) {
-        return PeerConnectionStatus.direct;
+      // หากสายต่อตรงหลุดไปแล้ว แต่มีเส้นทางผ่านโหนดสะพานที่เชื่อมต่ออยู่ ให้ปรับเป็น Relayed
+      if (rEndpoint != null && connectedDevices.containsKey(rEndpoint)) {
+        return PeerConnectionStatus.relayed;
       }
       return PeerConnectionStatus.offline;
     }
 
-    // 3. กรณีเป็น Multi-hop Relayed Node (2+ hops)
+    // 3. 🟣 Multi-hop Relayed Node (2+ hops)
     if (peer.isReachable) {
       if (diff.inSeconds > 60) {
         return PeerConnectionStatus.offline;
       }
       // ตรวจสอบว่าเส้นทาง Reverse Path สำหรับโหนดนี้ยังชี้ไปยังโหนดตรงที่เชื่อมต่ออยู่หรือไม่
-      final nextHopEndpoint = _reversePathTable[peer.peerId] ??
-          (peer.hopCount > 1 ? peer.directEndpoint : null);
-      if (nextHopEndpoint == null || !connectedDevices.containsKey(nextHopEndpoint)) {
-        // โหนดตัวกลางที่เป็นสะพานทางผ่านหลุดไปแล้ว หรือไม่มีสะพานเชื่อมต่อตรงที่ใช้งานได้จริง
-        return PeerConnectionStatus.offline;
+      final nextHopEndpoint = rEndpoint ?? (peer.hopCount > 1 ? peer.directEndpoint : null);
+      if (nextHopEndpoint != null && connectedDevices.containsKey(nextHopEndpoint)) {
+        return PeerConnectionStatus.relayed;
       }
-      return PeerConnectionStatus.relayed;
-    }
-
-    // 🛡️ Auto-Heal Check 4: กรณีที่ peer มี hopCount = 99 (ดึงมาจาก IdentityService/ประวัติเดิม)
-    // แต่จริงๆ เครื่องเชื่อมต่อตรงกับโหนดนี้อยู่ หรือมี 1 อุปกรณ์ต่อตรง
-    final rEndpoint = _reversePathTable[peer.peerId];
-    if (rEndpoint != null && connectedDevices.containsKey(rEndpoint) && diff.inSeconds <= 45) {
-      return PeerConnectionStatus.direct;
-    }
-    if (connectedDevices.length == 1 && diff.inSeconds <= 45) {
-      return PeerConnectionStatus.direct;
+      return PeerConnectionStatus.offline;
     }
 
     return PeerConnectionStatus.offline;
+  }
+
+  @visibleForTesting
+  void clearReversePathsForTesting() {
+    _reversePathTable.clear();
   }
 
   /// 🧭 ดึงค่า Reverse Path Endpoint สำหรับโหนดปลายทาง
@@ -521,8 +554,17 @@ class NearbyService extends ChangeNotifier {
   String? lastRelayedPacketInfo;
   String? lastTraceAckResult;
 
-  /// ตรวจสอบว่าเครื่องเรากำลังทำหน้าที่เป็นโหนดสะพานรีเลย์ (Relay Bridge) อยู่หรือไม่ (เชื่อมต่อตั้งแต่ 2 โหนดขึ้นไป)
-  bool get isRelayBridgeActive => connectedDevices.length >= 2;
+  /// ตรวจสอบว่าเครื่องเรากำลังทำหน้าที่เป็นโหนดสะพานรีเลย์ (Relay Bridge) อยู่หรือไม่
+  /// ต้องเชื่อมต่อตั้งแต่ 2 โหนดขึ้นไป และต้องมีโหนดปลายทางที่ได้ยินผ่านรีเลย์ (2+ Hops) หรือมีการส่งต่อแพ็กเก็ตจริง
+  bool get isRelayBridgeActive {
+    if (connectedDevices.length < 2) return false;
+    final hasRelayedPeers = discoveredMeshPeers.values.any((p) {
+      return p.hopCount > 1 && getPeerConnectionStatus(p) != PeerConnectionStatus.offline;
+    });
+    return hasRelayedPeers || relayedPacketCount > 0;
+  }
+
+
 
   void recordRelayedPacket({required bool isPrivate, required String info}) {
     relayedPacketCount++;
@@ -539,6 +581,11 @@ class NearbyService extends ChangeNotifier {
   @visibleForTesting
   void setReversePathForTesting(String peerId, String endpointId) {
     _reversePathTable[peerId] = endpointId;
+  }
+
+  @visibleForTesting
+  void setEndpointActivityForTesting(String endpointId, DateTime time) {
+    _endpointLastActivity[endpointId] = time;
   }
 
   bool isAdvertising = false; // สถานะกำลังกระจายสัญญาณ
@@ -898,6 +945,9 @@ class NearbyService extends ChangeNotifier {
             _pendingConnectionEndpoints.add(id);
             final parsed = parseAdvertisedName(info.endpointName);
             _pendingPeerNames[id] = parsed.peerName;
+            if (parsed.peerNodeId != null) {
+              _pendingPeerNodeIds[id] = parsed.peerNodeId!;
+            }
             _onConnectionInitiated(id, info);
           },
           onConnectionResult: (id, status) {
@@ -906,7 +956,19 @@ class NearbyService extends ChangeNotifier {
               _endpointLastActivity[id] = DateTime.now();
               _failedConnectionCooldowns.remove(id);
               final pName = _pendingPeerNames.remove(id) ?? connectedDevices[id] ?? 'Nearby Peer';
+              final pNodeId = _pendingPeerNodeIds.remove(id);
               connectedDevices[id] = pName;
+              if (pNodeId != null) {
+                _reversePathTable[pNodeId] = id;
+                if (discoveredMeshPeers.containsKey(pNodeId)) {
+                  final existing = discoveredMeshPeers[pNodeId]!;
+                  discoveredMeshPeers[pNodeId] = existing.copyWith(
+                    hopCount: 1,
+                    directEndpoint: id,
+                    lastSeen: DateTime.now(),
+                  );
+                }
+              }
               syncPeersToNewNode(id);
 
               // 🚀 Burst Handshake รอบที่ 1: ยิงทันทีหลังเชื่อมต่อสำเร็จ
@@ -942,6 +1004,7 @@ class NearbyService extends ChangeNotifier {
               // เชื่อมต่อไม่สำเร็จ — เอา id ออก และตั้ง Negative Cache Cooldown
               _endpointLastActivity.remove(id);
               _pendingPeerNames.remove(id);
+              _pendingPeerNodeIds.remove(id);
               connectedDevices.remove(id);
               _setFailedCooldown(id);
               debugPrint('[Nearby Advertiser] ❌ Connection failed: $id status=$status');
@@ -1099,6 +1162,11 @@ class NearbyService extends ChangeNotifier {
         _pendingConnectionEndpoints.add(connId);
         final p = parseAdvertisedName(info.endpointName);
         _pendingPeerNames[connId] = p.peerName;
+        if (p.peerNodeId != null) {
+          _pendingPeerNodeIds[connId] = p.peerNodeId!;
+        } else if (peerNodeId != null) {
+          _pendingPeerNodeIds[connId] = peerNodeId;
+        }
         _onConnectionInitiated(connId, info);
       },
       onConnectionResult: (connResultId, status) {
@@ -1107,7 +1175,19 @@ class NearbyService extends ChangeNotifier {
           _endpointLastActivity[connResultId] = DateTime.now();
           _failedConnectionCooldowns.remove(connResultId);
           final actualName = _pendingPeerNames.remove(connResultId) ?? peerDisplayName;
+          final pNodeId = _pendingPeerNodeIds.remove(connResultId) ?? peerNodeId;
           connectedDevices[connResultId] = actualName;
+          if (pNodeId != null) {
+            _reversePathTable[pNodeId] = connResultId;
+            if (discoveredMeshPeers.containsKey(pNodeId)) {
+              final existing = discoveredMeshPeers[pNodeId]!;
+              discoveredMeshPeers[pNodeId] = existing.copyWith(
+                hopCount: 1,
+                directEndpoint: connResultId,
+                lastSeen: DateTime.now(),
+              );
+            }
+          }
           syncPeersToNewNode(connResultId);
           broadcastPeerAnnounce(targetEndpointId: connResultId);
           _sendPingProbe(connResultId);
@@ -1141,6 +1221,7 @@ class NearbyService extends ChangeNotifier {
           // เชื่อมต่อไม่สำเร็จ — ล้าง id ออก และตั้ง Negative Cache Cooldown
           _endpointLastActivity.remove(connResultId);
           _pendingPeerNames.remove(connResultId);
+          _pendingPeerNodeIds.remove(connResultId);
           connectedDevices.remove(connResultId);
           _setFailedCooldown(connResultId);
           debugPrint('[Nearby Discovery] ❌ Connection failed: $connResultId ($peerDisplayName) status=$status');
@@ -1226,7 +1307,7 @@ class NearbyService extends ChangeNotifier {
         peerPublicKey: newPeer.publicKeyHex,
         hopCount: 2, // โหนดอื่นใน Mesh จะเห็นเป็น 2 ทอด (ผ่านเครื่องเรา)
         profileData: newPeer.emergencyProfile,
-        ttl: 3,
+        ttl: 4, // ส่งต่อข้ามสะพานไปอีกฝั่งได้สูงสุดถึง 5 ทอด
         isRelayed: true,
       );
       _processedMessageIds.add(announceMsg.id);
@@ -1248,6 +1329,7 @@ class NearbyService extends ChangeNotifier {
   Future<void> _handleEndpointDisconnected(String endpointId, {String source = 'Nearby'}) async {
     _pendingConnectionEndpoints.remove(endpointId);
     _pendingPeerNames.remove(endpointId);
+    _pendingPeerNodeIds.remove(endpointId);
     _failedConnectionCooldowns.remove(endpointId);
     _endpointLastActivity.remove(endpointId);
     connectedDevices.remove(endpointId);
@@ -1274,11 +1356,27 @@ class NearbyService extends ChangeNotifier {
     }
 
     // 2. ⚡ Fast Mesh Reconvergence: หากยังมีอุปกรณ์อื่นเชื่อมต่ออยู่
-    // ให้กระจายสัญญาณประกาศตนเองและซิงก์บริดจ์ทันทีโดยไม่ต้องรอรอบ Timer
+    // ให้กระจายสัญญาณประกาศตนเอง ซิงก์บริดจ์ และยิง REQUEST_BRIDGE_SYNC ทันทีโดยไม่ต้องรอรอบ Timer
     if (connectedDevices.isNotEmpty) {
-      debugPrint('[Nearby $source] ⚡ Remaining active connections: ${connectedDevices.length}. Triggering fast peer announce.');
+      debugPrint('[Nearby $source] ⚡ Remaining active connections: ${connectedDevices.length}. Triggering fast peer announce and bridge sync probe.');
       await broadcastPeerAnnounce();
       await syncBridgeAnnounces();
+
+      // 🚀 Instant Re-Convergence Probe: ขอรายชื่อโหนดจากทุก Endpoint ที่ยังต่ออยู่ทันทีในระดับเสี้ยววินาที!
+      final probeMsg = NearbyMessage(
+        senderId: nodeId,
+        senderName: deviceName,
+        content: 'REQUEST_BRIDGE_SYNC',
+        timestamp: DateTime.now(),
+        isPeerAnnounce: true,
+        ttl: 1,
+      );
+      final probeBytes = utf8.encode(jsonEncode(probeMsg.toJson()));
+      for (final ep in connectedDevices.keys.toList()) {
+        try {
+          await Nearby().sendBytesPayload(ep, probeBytes);
+        } catch (_) {}
+      }
     }
 
     // 3. ปรับสถานะสล็อตเชื่อมต่อ หากเคย Pause Discovery ไว้ ให้ปลุกขึ้นมาใหม่
@@ -1372,8 +1470,8 @@ class NearbyService extends ChangeNotifier {
 
     final now = DateTime.now();
     if (_lastDiscoveryRestartTime != null &&
-        now.difference(_lastDiscoveryRestartTime!).inSeconds < 8) {
-      return; // Cooldown 8 วินาที ป้องกันวนซ้ำถี่เกินไป (ป้องกัน Android BLE scan throttle)
+        now.difference(_lastDiscoveryRestartTime!).inSeconds < 4) {
+      return; // Cooldown 4 วินาที ป้องกันวนซ้ำถี่เกินไป (ป้องกัน Android BLE scan throttle)
     }
     _lastDiscoveryRestartTime = now;
     Future.delayed(const Duration(milliseconds: 300), () async {
@@ -1456,6 +1554,8 @@ class NearbyService extends ChangeNotifier {
           await Nearby().sendBytesPayload(endpointId, leaveBytes);
         } catch (_) {}
       }
+      // ⏳ หน่วงเวลาสั้นๆ 120ms ให้ฮาร์ดแวร์บลูทูธฟลัชแพ็กเก็ต LEAVE_MESH ออกอากาศก่อนตัดท่อ
+      await Future.delayed(const Duration(milliseconds: 120));
     }
 
     try {
@@ -1516,17 +1616,37 @@ class NearbyService extends ChangeNotifier {
       return;
     }
 
-    // ✅ Fix 1.5: ปฏิเสธหากเชื่อมต่อกับโหนดนี้สำเร็จอยู่แล้วบน endpoint อื่น (Duplicate Connection Prevention)
+    // 🔄 Fast Reconnection Handover: หากโหนดนี้กำลังเชื่อมต่อเข้ามาด้วย endpoint ใหม่
+    // แปลว่าโหนดปลายทางเพิ่งเปิดระบบใหม่หรือสลับบลูทูธ ให้ตัดท่อเดิมที่ค้างอยู่ทิ้งทันที และรับท่อใหม่
     if (parsed.peerNodeId != null) {
       final existingPeer = discoveredMeshPeers[parsed.peerNodeId];
       if (existingPeer != null &&
-          existingPeer.hopCount == 1 &&
           existingPeer.directEndpoint != null &&
           existingPeer.directEndpoint != id &&
           connectedDevices.containsKey(existingPeer.directEndpoint)) {
-        debugPrint('[Nearby] 🚫 Rejected duplicate connection for already connected peer: ${parsed.peerNodeId}');
-        Nearby().rejectConnection(id);
-        return;
+        final oldEp = existingPeer.directEndpoint!;
+        debugPrint('[Nearby Handshake] 🔄 Peer ${parsed.peerNodeId} reconnecting on new endpoint $id. Purging stale $oldEp...');
+        try {
+          Nearby().disconnectFromEndpoint(oldEp);
+        } catch (_) {}
+        _handleEndpointDisconnected(oldEp, source: 'IncomingReconnectionHandover');
+      }
+    } else {
+      // ตรวจสอบจากชื่อ (กรณี legacy)
+      final lower = parsed.peerName.toLowerCase();
+      final isGeneric = lower == 'survivor' || lower == 'nearby peer' || lower.startsWith('survivor_') || lower.startsWith('survivor #');
+      if (!isGeneric && connectedDevices.containsValue(parsed.peerName)) {
+        final oldEp = connectedDevices.entries
+            .where((e) => e.value.toLowerCase() == lower && e.key != id)
+            .map((e) => e.key)
+            .firstOrNull;
+        if (oldEp != null) {
+          debugPrint('[Nearby Handshake] 🔄 Peer with name "${parsed.peerName}" reconnecting on new endpoint $id. Purging stale $oldEp...');
+          try {
+            Nearby().disconnectFromEndpoint(oldEp);
+          } catch (_) {}
+          _handleEndpointDisconnected(oldEp, source: 'IncomingNameHandover');
+        }
       }
     }
 
@@ -1607,7 +1727,13 @@ class NearbyService extends ChangeNotifier {
             // 🧭 บันทึก Reverse Path Routing Table สำหรับ Unicast ACK
             // ------------------------------------------------------------------
             _reversePathTable[msg.id] = endpointId;
-            _reversePathTable[msg.senderId] = endpointId;
+            final existingSender = discoveredMeshPeers[msg.senderId];
+            final bool hasDirectSenderLink = existingSender != null &&
+                existingSender.directEndpoint != null &&
+                connectedDevices.containsKey(existingSender.directEndpoint);
+            if (!hasDirectSenderLink || !msg.isRelayed) {
+              _reversePathTable[msg.senderId] = endpointId;
+            }
             if (_reversePathTable.length > 2000) {
               _reversePathTable.remove(_reversePathTable.keys.first);
             }
@@ -1625,6 +1751,12 @@ class NearbyService extends ChangeNotifier {
             // 📢 1.5. Mesh Peer Discovery & Public Key Exchange Logic (Gap 1)
             // ------------------------------------------------------------------
             if (msg.isPeerAnnounce) {
+              if (msg.content == 'REQUEST_BRIDGE_SYNC') {
+                debugPrint('[Nearby] 🌉 Received REQUEST_BRIDGE_SYNC from $endpointId. Replying with instant bridge sync.');
+                await syncPeersToNewNode(endpointId);
+                await syncBridgeAnnounces();
+                return;
+              }
               await _handlePeerAnnounce(msg, endpointId);
               return;
             }
@@ -1937,33 +2069,30 @@ class NearbyService extends ChangeNotifier {
     }
 
     // 2. 🧭 Routing Engine Hop Count & TTL Control (คำนวณระยะทอดอย่างถูกต้อง ไม่เชื่อตัวเลขลอยๆ)
-    final bool isDirectLink = connectedDevices.containsKey(fromEndpointId);
-    int calculatedHop = 1;
-    if (isDirectLink && !msg.isRelayed) {
-      calculatedHop = 1;
-    } else {
-      calculatedHop = max(2, msg.hopCount);
-    }
-
     final existingPeer = discoveredMeshPeers[msg.senderId];
-    int bestHop = calculatedHop;
+    final bool isDirectLink = connectedDevices.containsKey(fromEndpointId);
 
-    if (existingPeer != null) {
-      final bool hadDirectLink = existingPeer.hopCount == 1 &&
-          existingPeer.directEndpoint != null &&
-          connectedDevices.containsKey(existingPeer.directEndpoint);
-      if (hadDirectLink) {
-        bestHop = 1; // ยังต่อตรงอยู่จริง ยึด 1 hop
-      } else if (existingPeer.hopCount < calculatedHop &&
-                 existingPeer.hopCount > 1 &&
-                 _reversePathTable[existingPeer.peerId] != null &&
-                 connectedDevices.containsKey(_reversePathTable[existingPeer.peerId])) {
-        // หากเคยมีเส้นทางสั้นกว่า (เช่น 2 hop เทียบกับ 3 hop) และเส้นทางเดิมยังเชื่อมต่ออยู่
-        bestHop = existingPeer.hopCount;
-      } else {
-        // อัปเดตระยะ hop ตามที่คำนวณได้ใหม่จากแพ็กเก็ตล่าสุด
-        bestHop = calculatedHop;
-      }
+    // 🛡️ ตรวจสอบว่าเรามีสายต่อตรงทางกายภาพ (Direct BLE Link) กับโหนดนี้อยู่แล้วหรือไม่
+    final bool hasActiveDirectLink = existingPeer != null &&
+        existingPeer.directEndpoint != null &&
+        connectedDevices.containsKey(existingPeer.directEndpoint);
+
+    int bestHop;
+    String? effectiveDirectEndpoint;
+
+    if (hasActiveDirectLink) {
+      // 🛡️ Direct Link Priority Guard: หากเรามีสายต่อตรงกับโหนดนี้อยู่แล้ว ให้ยึด 1 Hop ต่อตรงเสมอ
+      // ห้ามให้แพ็กเก็ตที่รีเลย์มาจากโหนดอื่น (msg.isRelayed) มาลดระดับหรือเขียนทับ directEndpoint เด็ดขาด
+      bestHop = 1;
+      effectiveDirectEndpoint = existingPeer.directEndpoint;
+    } else if (!msg.isRelayed && isDirectLink) {
+      // ได้รับแพ็กเก็ตต่อตรงจากโหนดนี้เอง (Direct BLE Link)
+      bestHop = 1;
+      effectiveDirectEndpoint = fromEndpointId;
+    } else {
+      // โหนดนี้มาจากการรีเลย์ผ่านโหนดสะพาน (Multi-hop Relayed Peer 2+ Hops)
+      bestHop = max(2, msg.hopCount);
+      effectiveDirectEndpoint = null;
     }
 
     final rawSenderName = msg.senderName.trim();
@@ -2004,19 +2133,23 @@ class NearbyService extends ChangeNotifier {
       peerName: cleanSenderName,
       publicKeyHex: msg.peerPublicKey ?? existingPeer?.publicKeyHex ?? '',
       hopCount: bestHop,
-      directEndpoint: (bestHop == 1) ? fromEndpointId : null,
+      directEndpoint: effectiveDirectEndpoint,
       lastSeen: DateTime.now(),
       emergencyProfile: trustedProfile ?? existingPeer?.emergencyProfile,
     );
 
-    // หากต่อตรง ให้ซิงก์ชื่อใน connectedDevices และแจ้งเตือนระยะบลูทูธด้วยชื่อจริง
-    if (bestHop == 1 && fromEndpointId.isNotEmpty) {
+    // ซิงก์ชื่อใน connectedDevices เฉพาะเมื่อได้รับแพ็กเก็ตต่อตรงจากโหนดนี้เองเท่านั้น (ป้องกันชื่อสลับกัน)
+    if (!msg.isRelayed && isDirectLink && fromEndpointId.isNotEmpty) {
       connectedDevices[fromEndpointId] = cleanSenderName;
       _notifyProximity(msg.senderId, cleanSenderName);
     }
 
     // บันทึก Routing Table ชี้ทางกลับไปยังโหนดผู้ส่ง
-    _reversePathTable[msg.senderId] = fromEndpointId;
+    if (hasActiveDirectLink) {
+      _reversePathTable[msg.senderId] = existingPeer.directEndpoint!;
+    } else {
+      _reversePathTable[msg.senderId] = fromEndpointId;
+    }
 
     debugPrint(
       '[PEER DISCOVERY] Discovered peer ${msg.senderName} (${msg.senderId}) via endpoint $fromEndpointId with $bestHop hops (Status: ${discoveredMeshPeers[msg.senderId]?.connectionStatus})',
@@ -2077,7 +2210,7 @@ class NearbyService extends ChangeNotifier {
       hopCount: 1,
       profileData: sanitizedProfile,
       signature: signature,
-      ttl: 3, // กระจายผ่าน Relay ข้ามโหนดได้สูงสุด 3 ทอด
+      ttl: 5, // กระจายผ่าน Relay ข้ามโหนดได้สูงสุด 5 ทอด (สอดคล้องกับ E2EE Private Chat, Data Mule & SOS)
     );
 
     _processedMessageIds.add(announceMsg.id);
@@ -2117,7 +2250,7 @@ class NearbyService extends ChangeNotifier {
           peerPublicKey: peer.publicKeyHex,
           hopCount: peer.hopCount + 1,
           profileData: peer.emergencyProfile,
-          ttl: 2,
+          ttl: max(1, 6 - (peer.hopCount + 1)), // คำนวณ TTL ที่เหลือให้ขยายผลค้นพบได้สูงสุด 5 ทอด
           isRelayed: true,
         );
         _processedMessageIds.add(syncMsg.id);
@@ -2180,7 +2313,7 @@ class NearbyService extends ChangeNotifier {
           peerPublicKey: directPeer.publicKeyHex,
           hopCount: 2, // ฝั่งตรงข้ามจะเห็นเป็น 2 ทอดผ่านเครื่องเรา
           profileData: directPeer.emergencyProfile,
-          ttl: 2,
+          ttl: 4, // ฝั่งตรงข้ามเห็นเป็น hop 2 และส่งต่อได้อีกจนครบ 5 hops
           isRelayed: true,
         );
         _processedMessageIds.add(bridgeAnnounce.id);
@@ -2445,7 +2578,7 @@ class NearbyService extends ChangeNotifier {
         "senderId": nodeId,
       });
 
-      // 2. เข้ารหัสข้อมูลทั้งหมดด้วย AES-256-GCM + X25519 ECDH
+      // 2. เข้ารหัสข้อมูลทั้งหมดด้วย AES-256-CTR (+ HMAC-SHA256 Encrypt-then-MAC) + Ephemeral-Static ECDH
       final encryptedContent = CryptoMeshService.encryptPayload(
         plainText: innerPayload,
         recipientId: targetNodeId,
@@ -2711,12 +2844,13 @@ class NearbyService extends ChangeNotifier {
         senderNodeId: nodeId,
         senderCallsign: deviceName,
         recipientNodeId: targetNodeId,
+        recipientCallsign: recipientName,
         encryptedPayload: encryptedContent,
         payloadIv: '',
         payloadAuthTag: '',
         senderSignature: signature,
         isUrgentSOS: isUrgent,
-        maxHops: 3,
+        maxHops: 5,
         expiresAt: DateTime.now().add(const Duration(hours: 48)),
       );
 
@@ -2830,7 +2964,7 @@ class NearbyService extends ChangeNotifier {
     if (isDataMuleEnabled) {
       final relayEnvelopes = await ChatDatabaseHelper.instance.getEnvelopesForRelay(
         peerNodeId: peerNodeId,
-        maxHops: 2, // จำกัดไม่เกิน 2 ทอดในการ relay เพื่อป้องกันคลื่นชนและข้อมูลซ้ำซ้อน
+        maxHops: 5, // จำกัดไม่เกิน 5 ทอดในการ relay ข้ามคนเดินสาร
       );
       for (final env in relayEnvelopes) {
         final relayedEnv = env.incrementHop();
@@ -3001,8 +3135,8 @@ class NearbyService extends ChangeNotifier {
     } else if (action == 'DELIVER_ACK') {
       final envId = json['envelopeId'] as String?;
       if (envId != null) {
-        debugPrint('[Data Mule] ✅ Received DELIVER_ACK for envelope $envId. Removing from storage.');
-        await ChatDatabaseHelper.instance.deleteMuleEnvelope(envId);
+        debugPrint('[Data Mule] ✅ Received DELIVER_ACK for envelope $envId. Marking as DELIVERED in bag.');
+        await ChatDatabaseHelper.instance.markMuleEnvelopeDelivered(envId);
         await loadCarriedEnvelopes();
         _deliveredMuleReceipts.add(envId);
         _showMuleAlert(
@@ -3028,12 +3162,10 @@ class NearbyService extends ChangeNotifier {
       if (envId != null) {
         debugPrint('[Data Mule] 📜 Received DELIVERY_RECEIPT for envelope $envId');
 
-        // 💉 Anti-Packet Vaccine Purge: ลบซองจดหมายนี้ออกจากกระเป๋าคนเดินสารทันทีหากเรามีสำเนาอยู่
-        final deletedCount = await ChatDatabaseHelper.instance.deleteMuleEnvelope(envId);
-        if (deletedCount > 0) {
-          await loadCarriedEnvelopes();
-          debugPrint('[Data Mule Vaccine] 💉 Purged delivered envelope $envId from my bag.');
-        }
+        // 💉 Anti-Packet Vaccine: มาร์กสถานะเป็น DELIVERED ทันทีหากเรามีสำเนาอยู่ในกระเป๋า
+        await ChatDatabaseHelper.instance.markMuleEnvelopeDelivered(envId);
+        await loadCarriedEnvelopes();
+        debugPrint('[Data Mule Vaccine] 💉 Marked delivered envelope $envId in my bag.');
 
         // อัปเดตสถานะแชทของผู้ส่งต้นทาง
         final idx = messages.indexWhere((m) => m.id == envId);
@@ -3126,7 +3258,7 @@ class NearbyService extends ChangeNotifier {
         "longitude": lng,
       });
 
-      // 2. เข้ารหัสเนื้อหาทั้งหมดด้วย AES-256-GCM + X25519 ECDH ก่อนส่งลงคลื่นวิทยุ
+      // 2. เข้ารหัสเนื้อหาทั้งหมดด้วย AES-256-CTR (+ HMAC-SHA256 Encrypt-then-MAC) + Ephemeral-Static ECDH ก่อนส่งลงคลื่นวิทยุ
       final encryptedContent = CryptoMeshService.encryptPayload(
         plainText: innerPayload,
         recipientId: targetNodeId,

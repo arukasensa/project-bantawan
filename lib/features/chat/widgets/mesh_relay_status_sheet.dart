@@ -67,7 +67,8 @@ class _MeshRelayStatusSheetState extends State<MeshRelayStatusSheet> {
     final relayedPeers = service.discoveredMeshPeers.values.where((p) {
       return p.hopCount > 1 &&
           service.getPeerConnectionStatus(p) != PeerConnectionStatus.offline;
-    }).toList();
+    }).toList()
+      ..sort((a, b) => a.peerName.compareTo(b.peerName));
 
     return Container(
       constraints: BoxConstraints(
@@ -143,11 +144,11 @@ class _MeshRelayStatusSheetState extends State<MeshRelayStatusSheet> {
                         Text(
                           isBridge
                               ? '🟢 เครื่องนี้ทำหน้าที่เป็น "สะพานรีเลย์กลาง (Node B)"'
-                              : 'โหนดปลายทาง (End Node)',
+                              : (directCount > 0 ? '🟢 เชื่อมต่อตรง (Direct BLE Node)' : 'โหนดปลายทาง (End Node)'),
                           style: TextStyle(
-                            color: isBridge ? Colors.greenAccent : Colors.white60,
+                            color: isBridge ? Colors.purpleAccent : (directCount > 0 ? Colors.cyanAccent : Colors.white60),
                             fontSize: 12,
-                            fontWeight: isBridge ? FontWeight.w600 : FontWeight.normal,
+                            fontWeight: (isBridge || directCount > 0) ? FontWeight.w600 : FontWeight.normal,
                           ),
                         ),
                       ],
@@ -170,7 +171,7 @@ class _MeshRelayStatusSheetState extends State<MeshRelayStatusSheet> {
                       label: 'ต่อตรง (Direct BLE)',
                       value: '$directCount / 4',
                       subtext: directCount >= 2 ? 'เชื่อมต่อครบ 2 ฝั่ง' : (directCount == 1 ? 'ต่อตรง 1 ฝั่ง' : 'ยังไม่มีใครต่อ'),
-                      color: directCount >= 2 ? Colors.greenAccent : Colors.blueAccent,
+                      color: directCount > 0 ? Colors.cyanAccent : Colors.blueAccent,
                       icon: Icons.bluetooth_connected_rounded,
                     ),
                   ),
@@ -313,49 +314,59 @@ class _MeshRelayStatusSheetState extends State<MeshRelayStatusSheet> {
                   ),
                 )
               else
-                ...service.connectedDevices.entries.map((entry) {
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.04),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.blueAccent.withValues(alpha: 0.2)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.circle, color: Colors.greenAccent, size: 10),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                entry.value,
-                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13),
-                              ),
-                              Text(
-                                'Endpoint: ${entry.key}',
-                                style: TextStyle(color: Colors.white.withValues(alpha: 0.4), fontSize: 10, fontFamily: 'monospace'),
-                              ),
-                            ],
+                ...() {
+                  // กรองชื่อซ้ำช่วง BLE Handover Lag และจัดเรียงอย่างเสถียร (Stable Alphabetical Sort)
+                  final uniqueEntries = <String, MapEntry<String, String>>{};
+                  for (final entry in service.connectedDevices.entries) {
+                    uniqueEntries[entry.value] = entry;
+                  }
+                  final sortedList = uniqueEntries.values.toList()
+                    ..sort((a, b) => a.value.compareTo(b.value));
+
+                  return sortedList.map((entry) {
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.04),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.cyanAccent.withValues(alpha: 0.2)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.circle, color: Colors.cyanAccent, size: 10),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  entry.value,
+                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13),
+                                ),
+                                Text(
+                                  'Endpoint: ${entry.key}',
+                                  style: TextStyle(color: Colors.white.withValues(alpha: 0.4), fontSize: 10, fontFamily: 'monospace'),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: Colors.blueAccent.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: Colors.cyanAccent.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              'DIRECT 1-HOP',
+                              style: TextStyle(color: Colors.cyanAccent, fontSize: 10, fontWeight: FontWeight.bold),
+                            ),
                           ),
-                          child: const Text(
-                            'DIRECT 1-HOP',
-                            style: TextStyle(color: Colors.blueAccent, fontSize: 10, fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }),
+                        ],
+                      ),
+                    );
+                  });
+                }(),
 
               const SizedBox(height: 16),
 

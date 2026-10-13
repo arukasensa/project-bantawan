@@ -11,7 +11,7 @@ void main() {
   });
 
   group('Tactical Mesh Relay Engine Tests', () {
-    test('isRelayBridgeActive returns true when node has 2 or more direct connections', () {
+    test('isRelayBridgeActive returns true when node has 2 or more direct connections and relayed activity', () {
       final service = NearbyService();
       service.connectedDevices.clear();
 
@@ -21,6 +21,11 @@ void main() {
       expect(service.isRelayBridgeActive, isFalse);
 
       service.connectedDevices['ep_c'] = 'Node C';
+      // Without relayed peers or packets relayed, remains false (Full Mesh / direct group)
+      expect(service.isRelayBridgeActive, isFalse);
+
+      // Once a packet is relayed or a 2-hop peer is present, becomes true
+      service.recordRelayedPacket(isPrivate: false, info: 'Relayed bridge test');
       expect(service.isRelayBridgeActive, isTrue);
     });
 
@@ -87,5 +92,141 @@ void main() {
       final statusCOffline = service.getPeerConnectionStatus(peerC);
       expect(statusCOffline, equals(PeerConnectionStatus.offline));
     });
+
+    test('Direct link takes strict priority over relayed path in getPeerConnectionStatus', () {
+      final service = NearbyService();
+      service.connectedDevices.clear();
+      service.discoveredMeshPeers.clear();
+
+      // Node B is bridge
+      service.connectedDevices['ep_b'] = 'Node B';
+      // Node C is also directly connected to A
+      service.connectedDevices['ep_c'] = 'Node C';
+
+      final peerC = MeshPeer(
+        peerId: 'node_c',
+        peerName: 'Node C',
+        publicKeyHex: 'key_c',
+        hopCount: 1,
+        directEndpoint: 'ep_c',
+      );
+      service.discoveredMeshPeers['node_c'] = peerC;
+
+      // Even if reversePathTable erroneously had ep_b recorded
+      service.setReversePathForTesting('node_c', 'ep_b');
+
+      // Direct link must win!
+      final status = service.getPeerConnectionStatus(peerC);
+      expect(status, equals(PeerConnectionStatus.direct));
+    });
+
+    test('Seamless dynamic failover: direct link disconnection falls back to 2-hop bridge relay', () {
+      final service = NearbyService();
+      service.connectedDevices.clear();
+      service.discoveredMeshPeers.clear();
+
+      // Bridge Node B is connected
+      service.connectedDevices['ep_b'] = 'Node B';
+      // Node C starts directly connected
+      service.connectedDevices['ep_c'] = 'Node C';
+
+      final peerC = MeshPeer(
+        peerId: 'node_c',
+        peerName: 'Node C',
+        publicKeyHex: 'key_c',
+        hopCount: 1,
+        directEndpoint: 'ep_c',
+      );
+      service.discoveredMeshPeers['node_c'] = peerC;
+
+      expect(service.getPeerConnectionStatus(peerC), equals(PeerConnectionStatus.direct));
+
+      // User C walks away -> Direct link ep_c disconnects
+      service.connectedDevices.remove('ep_c');
+
+      // Peer C is updated through bridge Node B (2-hop reverse path via ep_b)
+      final relayedPeerC = peerC.copyWith(
+        hopCount: 2,
+        directEndpoint: null,
+      );
+      service.discoveredMeshPeers['node_c'] = relayedPeerC;
+      service.setReversePathForTesting('node_c', 'ep_b');
+
+      // Now C is reachable via 2-hop relay through B
+      expect(service.getPeerConnectionStatus(relayedPeerC), equals(PeerConnectionStatus.relayed));
+    });
+
+    test('Disconnected node C does not falsely report online when only node B is connected', () {
+      final service = NearbyService();
+      service.connectedDevices.clear();
+      service.discoveredMeshPeers.clear();
+      service.clearReversePathsForTesting();
+
+      // Only Node B is connected
+      service.connectedDevices['ep_b'] = 'Node B';
+      service.discoveredMeshPeers['node_b'] = MeshPeer(
+        peerId: 'node_b',
+        peerName: 'Node B',
+        publicKeyHex: 'key_b',
+        hopCount: 1,
+        directEndpoint: 'ep_b',
+      );
+
+      // Node C was turned off / disconnected (hopCount = 99 and directEndpoint null)
+      final peerC = MeshPeer(
+        peerId: 'node_c',
+        peerName: 'Node C',
+        publicKeyHex: 'key_c',
+        hopCount: 99,
+        directEndpoint: null,
+        lastSeen: DateTime.now().subtract(const Duration(seconds: 10)),
+      );
+      service.discoveredMeshPeers['node_c'] = peerC;
+
+      // Node C MUST report offline!
+      expect(service.getPeerConnectionStatus(peerC), equals(PeerConnectionStatus.offline));
+
+      // Even if peerC had hopCount = 1 but endpoint ep_c_dead is not in connectedDevices, it must report offline!
+      final stale1HopPeerC = peerC.copyWith(hopCount: 1, directEndpoint: 'ep_c_dead');
+      expect(service.getPeerConnectionStatus(stale1HopPeerC), equals(PeerConnectionStatus.offline));
+    });
+
+    test('MeshPeer 5-hop status resolution across multi-hop relay chain (A -> B -> C -> D -> E -> F)', () {
+      final service = NearbyService();
+      service.connectedDevices.clear();
+      service.discoveredMeshPeers.clear();
+      service.clearReversePathsForTesting();
+
+      // Node B is directly connected as the 1st bridge
+      service.connectedDevices['ep_b'] = 'Node B';
+      service.discoveredMeshPeers['node_b'] = MeshPeer(
+        peerId: 'node_b',
+        peerName: 'Node B',
+        publicKeyHex: 'key_b',
+        hopCount: 1,
+        directEndpoint: 'ep_b',
+      );
+
+      // Node F is 5 hops away (relayed via bridge B)
+      final peerF = MeshPeer(
+        peerId: 'node_f',
+        peerName: 'Survivor F',
+        publicKeyHex: 'key_f',
+        hopCount: 5,
+        directEndpoint: null,
+      );
+      service.discoveredMeshPeers['node_f'] = peerF;
+      service.setReversePathForTesting('node_f', 'ep_b');
+
+      // Peer F must be recognized as Relayed (online)
+      expect(peerF.isReachable, isTrue);
+      expect(service.getPeerConnectionStatus(peerF), equals(PeerConnectionStatus.relayed));
+
+      // If bridge ep_b disconnects, 5-hop peer F becomes offline
+      service.connectedDevices.remove('ep_b');
+      expect(service.getPeerConnectionStatus(peerF), equals(PeerConnectionStatus.offline));
+    });
   });
 }
+
+

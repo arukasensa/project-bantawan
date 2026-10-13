@@ -2,7 +2,7 @@
 // 🎒 BANTAWAN Data Mule Envelope Model: MuleEnvelope
 // 
 // โมเดลซองจดหมายดิจิทัลสำหรับระบบ "คนเดินสาร" (Store-Carry-and-Forward Mesh Carrier)
-// ข้อมูลภายในถูกเข้ารหัส Zero-Knowledge (AES-256-GCM) คนกลางไม่สามารถเปิดอ่านได้
+// ข้อมูลภายในถูกเข้ารหัส Zero-Knowledge (AES-256-CTR + HMAC-SHA256 Encrypt-then-MAC) คนกลางไม่สามารถเปิดอ่านได้
 // ใช้สำหรับฝากส่งข้ามระยะทางในพื้นที่ภัยพิบัติที่ไม่มีสัญญาณเชื่อมต่อโดยตรง
 // ============================================================================
 
@@ -21,13 +21,16 @@ class MuleEnvelope {
   /// รหัสประจำโหนดของผู้รับปลายทาง หรือกลุ่มฉุกเฉิน (เช่น "node_d9b231c" หรือ "@RESCUE_TEAM")
   final String recipientNodeId;
 
+  /// ชื่อเรียกของผู้รับ (Callsign เช่น "หมอสมศักดิ์ (หัวหน้าทีมแพทย์)")
+  final String recipientCallsign;
+
   /// ข้อมูลเนื้อหาที่เข้ารหัสแบบ E2EE (Base64 Ciphertext)
   final String encryptedPayload;
 
-  /// เวกเตอร์กำหนดค่าเริ่มต้น (Initialization Vector - Base64) สำหรับ AES-GCM
+  /// เวกเตอร์กำหนดค่าเริ่มต้น (Initialization Vector - Base64) สำหรับ AES-256-CTR
   final String payloadIv;
 
-  /// แท็กรับรองความถูกต้องของข้อมูล (Auth Tag - Base64) สำหรับ AES-GCM
+  /// แท็กรับรองความถูกต้องของข้อมูล (HMAC-SHA256 Auth Tag - Base64) สำหรับ Encrypt-then-MAC
   final String payloadAuthTag;
 
   /// ลายเซ็นดิจิทัลของผู้ส่งต้นทาง (Digital Signature - Base64) ป้องกันการปลอมแปลง
@@ -56,6 +59,7 @@ class MuleEnvelope {
     required this.senderNodeId,
     required this.senderCallsign,
     required this.recipientNodeId,
+    this.recipientCallsign = '',
     required this.encryptedPayload,
     required this.payloadIv,
     required this.payloadAuthTag,
@@ -64,7 +68,7 @@ class MuleEnvelope {
     DateTime? createdAt,
     required this.expiresAt,
     this.hopCarryCount = 0,
-    this.maxHops = 3,
+    this.maxHops = 5,
     this.status = 'CARRIED',
   })  : envelopeId = envelopeId ?? _generateUuidV4(),
         createdAt = createdAt ?? DateTime.now();
@@ -108,6 +112,7 @@ class MuleEnvelope {
       'senderNodeId': senderNodeId,
       'senderCallsign': senderCallsign,
       'recipientNodeId': recipientNodeId,
+      'recipientCallsign': recipientCallsign,
       'encryptedPayload': encryptedPayload,
       'payloadIv': payloadIv,
       'payloadAuthTag': payloadAuthTag,
@@ -128,6 +133,7 @@ class MuleEnvelope {
       senderNodeId: map['senderNodeId'] as String,
       senderCallsign: map['senderCallsign'] as String,
       recipientNodeId: map['recipientNodeId'] as String,
+      recipientCallsign: map['recipientCallsign'] as String? ?? '',
       encryptedPayload: map['encryptedPayload'] as String,
       payloadIv: map['payloadIv'] as String,
       payloadAuthTag: map['payloadAuthTag'] as String,
@@ -136,7 +142,7 @@ class MuleEnvelope {
       createdAt: DateTime.parse(map['createdAt'] as String),
       expiresAt: DateTime.parse(map['expiresAt'] as String),
       hopCarryCount: map['hopCarryCount'] as int? ?? 0,
-      maxHops: map['maxHops'] as int? ?? 3,
+      maxHops: map['maxHops'] as int? ?? 5,
       status: map['status'] as String? ?? 'CARRIED',
     );
   }
@@ -148,6 +154,7 @@ class MuleEnvelope {
       'senderNodeId': senderNodeId,
       'senderCallsign': senderCallsign,
       'recipientNodeId': recipientNodeId,
+      'recipientCallsign': recipientCallsign,
       'encryptedPayload': encryptedPayload,
       'payloadIv': payloadIv,
       'payloadAuthTag': payloadAuthTag,
@@ -168,6 +175,7 @@ class MuleEnvelope {
       senderNodeId: json['senderNodeId'] as String,
       senderCallsign: json['senderCallsign'] as String,
       recipientNodeId: json['recipientNodeId'] as String,
+      recipientCallsign: json['recipientCallsign'] as String? ?? '',
       encryptedPayload: json['encryptedPayload'] as String,
       payloadIv: json['payloadIv'] as String,
       payloadAuthTag: json['payloadAuthTag'] as String,
@@ -176,7 +184,7 @@ class MuleEnvelope {
       createdAt: DateTime.parse(json['createdAt'] as String),
       expiresAt: DateTime.parse(json['expiresAt'] as String),
       hopCarryCount: json['hopCarryCount'] as int? ?? 0,
-      maxHops: json['maxHops'] as int? ?? 3,
+      maxHops: json['maxHops'] as int? ?? 5,
       status: json['status'] as String? ?? 'CARRIED',
     );
   }
@@ -187,6 +195,7 @@ class MuleEnvelope {
     String? senderNodeId,
     String? senderCallsign,
     String? recipientNodeId,
+    String? recipientCallsign,
     String? encryptedPayload,
     String? payloadIv,
     String? payloadAuthTag,
@@ -203,6 +212,7 @@ class MuleEnvelope {
       senderNodeId: senderNodeId ?? this.senderNodeId,
       senderCallsign: senderCallsign ?? this.senderCallsign,
       recipientNodeId: recipientNodeId ?? this.recipientNodeId,
+      recipientCallsign: recipientCallsign ?? this.recipientCallsign,
       encryptedPayload: encryptedPayload ?? this.encryptedPayload,
       payloadIv: payloadIv ?? this.payloadIv,
       payloadAuthTag: payloadAuthTag ?? this.payloadAuthTag,
@@ -218,6 +228,6 @@ class MuleEnvelope {
 
   @override
   String toString() {
-    return 'MuleEnvelope(id: $envelopeId, from: $senderCallsign, to: $recipientNodeId, urgent: $isUrgentSOS, hop: $hopCarryCount/$maxHops, status: $status)';
+    return 'MuleEnvelope(id: $envelopeId, from: $senderCallsign, to: $recipientNodeId ($recipientCallsign), urgent: $isUrgentSOS, hop: $hopCarryCount/$maxHops, status: $status)';
   }
 }

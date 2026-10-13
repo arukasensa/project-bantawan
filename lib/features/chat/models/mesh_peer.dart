@@ -60,6 +60,7 @@ class MeshPeer {
 
   /// ⏱️ ตรวจสอบว่าโหนดนี้ยังออนไลน์อยู่หรือไม่ (ได้รับสัญญาณ Announce ล่าสุดภายในช่วงเวลาที่กำหนด)
   bool get isReachable {
+    if (hopCount >= 99 || hopCount <= 0) return false;
     final diff = DateTime.now().difference(lastSeen);
     if (hopCount == 1) {
       return diff.inSeconds <= 45; // โหนดต่อตรง 1-hop หลุดถ้าเงียบเกิน 45 วินาที (Watchdog timeout 45s + Active Ping)

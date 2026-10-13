@@ -1,7 +1,7 @@
 # BANTAWAN - API Documentation & External Specifications
 
 **โครงการ**: BANTAWAN (Smart Survival & Emergency Assistance Application)  
-**คีย์ทดสอบสาธารณะ**: `dbdf5b58f8ab78d6646afdfc7bfdc2bc` (Longdo Map API Key)  
+**API Key**: `<LONGDO_API_KEY>` (ส่งผ่าน `--dart-define-from-file=config/secrets.json` ดู `config/secrets.example.json`)  
 
 ---
 
@@ -19,7 +19,7 @@
   - `tag`: หมวดหมู่สถานที่ เช่น `hospital,medical_center,clinic,pharmacy`
 - **ตัวอย่าง Request**:
   ```http
-  GET https://search.longdo.com/mapsearch/json/search?key=dbdf5b58f8ab78d6646afdfc7bfdc2bc&lat=7.0086&lon=100.4747&span=10km&limit=100&tag=hospital
+  GET https://search.longdo.com/mapsearch/json/search?key=<LONGDO_API_KEY>&lat=7.0086&lon=100.4747&span=10km&limit=100&tag=hospital
   ```
 
 ### 1.2 รายละเอียดสถานที่เจาะจง (POI Details)
@@ -30,7 +30,7 @@
   - `id`: รหัสประจำสถานที่ เช่น `A00874523`
 - **ตัวอย่าง Request**:
   ```http
-  GET https://api.longdo.com/map/services/poi/get?key=dbdf5b58f8ab78d6646afdfc7bfdc2bc&id=A00874523
+  GET https://api.longdo.com/map/services/poi/get?key=<LONGDO_API_KEY>&id=A00874523
   ```
 
 ### 1.3 รายงานอุบัติเหตุและเหตุจราจรฉุกเฉิน (Traffic Incidents)
@@ -41,7 +41,7 @@
   - `type`: ระบุเป็น `incident`
 - **ตัวอย่าง Request**:
   ```http
-  GET https://api.longdo.com/map/services/rest/traffic?key=dbdf5b58f8ab78d6646afdfc7bfdc2bc&type=incident
+  GET https://api.longdo.com/map/services/rest/traffic?key=<LONGDO_API_KEY>&type=incident
   ```
 
 ---
