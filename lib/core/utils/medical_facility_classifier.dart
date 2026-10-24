@@ -519,8 +519,21 @@ class MedicalFacilityClassifier {
         lowerName.contains('ร้านยา') ||
         lowerName.contains('เภสัช') ||
         lowerName.contains('สถานีอนามัย') ||
+        lowerName.contains('ศูนย์บริการสาธารณสุข') ||
+        lowerName.contains('สาธารณสุข') ||
+        lowerName.contains('ทันตกรรม') ||
+        lowerName.contains('ทันตแพทย์') ||
+        lowerName.contains('กายภาพบำบัด') ||
+        lowerName.contains('เวชกรรม') ||
+        lowerTag == 'hospital' ||
+        lowerTag == 'clinic' ||
+        lowerTag == 'pharmacy' ||
         lowerAmenity == 'hospital' ||
-        lowerHealthcare == 'hospital');
+        lowerAmenity == 'clinic' ||
+        lowerAmenity == 'pharmacy' ||
+        lowerHealthcare == 'hospital' ||
+        lowerHealthcare == 'clinic' ||
+        lowerHealthcare == 'pharmacy');
 
     // 7. สมาคม / ชมรม / องค์กร (ตัดทิ้ง ยกเว้นมีระบุว่าเป็นสถานพยาบาลชัดเจน)
     for (final word in _associationExclusions) {
@@ -564,6 +577,7 @@ class MedicalFacilityClassifier {
     }
 
     final lowerName = name.toLowerCase().trim();
+    final lowerTag = (tag ?? '').toLowerCase().trim();
     final lowerAmenity = (amenity ?? '').toLowerCase().trim();
     final lowerHealthcare = (healthcare ?? '').toLowerCase().trim();
     final lowerBuilding = (building ?? '').toLowerCase().trim();
@@ -641,14 +655,20 @@ class MedicalFacilityClassifier {
       return 'pharmacy';
     }
 
-    // ─── กฎที่ 2: หากชื่อไม่ได้ระบุ ให้ดูจาก OpenStreetMap Semantic Tags เท่านั้น ───
+    // ─── กฎที่ 2: หากชื่อไม่ได้ระบุ ให้ดูจาก OpenStreetMap Semantic Tags หรือ Longdo Tags ───
     final isTagHospital = lowerAmenity == 'hospital' ||
         lowerHealthcare == 'hospital' ||
-        lowerBuilding == 'hospital';
+        lowerBuilding == 'hospital' ||
+        lowerTag == 'hospital' ||
+        lowerTag.contains('hospital');
     if (isTagHospital) return 'hospital';
 
     final isTagPharmacy = lowerAmenity == 'pharmacy' ||
-        lowerHealthcare == 'pharmacy';
+        lowerHealthcare == 'pharmacy' ||
+        lowerTag == 'pharmacy' ||
+        lowerTag.contains('pharmacy') ||
+        lowerTag.contains('ร้านขายยา') ||
+        lowerTag.contains('ร้านยา');
     if (isTagPharmacy) return 'pharmacy';
 
     final isTagClinic = lowerAmenity == 'clinic' ||
@@ -657,7 +677,10 @@ class MedicalFacilityClassifier {
         lowerHealthcare == 'clinic' ||
         lowerHealthcare == 'doctor' ||
         lowerHealthcare == 'dentist' ||
-        lowerHealthcare == 'physiotherapist';
+        lowerHealthcare == 'physiotherapist' ||
+        lowerTag == 'clinic' ||
+        lowerTag.contains('clinic') ||
+        lowerTag.contains('คลินิก');
     if (isTagClinic) return 'clinic';
 
     // ─── กฎที่ 3: หากไม่มีหลักฐานชัดเจนว่าเป็นสถานพยาบาล ห้ามเดาหรือ fallback เด็ดขาด ───
@@ -667,13 +690,20 @@ class MedicalFacilityClassifier {
   /// ตรวจสอบว่า MedicalFacility นี้เป็นสถานที่ทางการแพทย์ที่ถูกต้องหรือไม่
   static bool isValidFacility(MedicalFacility facility) {
     // 1. ตรวจสอบ Blacklist
-    if (isBlacklisted(facility.name)) return false;
+    if (isBlacklisted(facility.name, tag: facility.type, amenity: facility.type)) return false;
 
-    // 2. จำแนกประเภท — ต้องระบุได้ว่าเป็น hospital, clinic หรือ pharmacy ชัดเจน
+    // 2. หาก facility มีประเภททางการแพทย์ที่ถูกต้องอยู่แล้ว (hospital, clinic, pharmacy)
+    final fType = facility.type.toLowerCase().trim();
+    if (fType == 'hospital' || fType == 'clinic' || fType == 'pharmacy') {
+      return true;
+    }
+
+    // 3. จำแนกประเภท — ต้องระบุได้ว่าเป็น hospital, clinic หรือ pharmacy ชัดเจน
     final type = classify(
       name: facility.name,
-      amenity: facility.source == 'osm' ? facility.type : null,
-      healthcare: facility.source == 'osm' ? facility.type : null,
+      tag: facility.type,
+      amenity: facility.type,
+      healthcare: facility.type,
     );
     return type != null;
   }

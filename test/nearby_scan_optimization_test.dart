@@ -286,7 +286,7 @@ void main() {
       expect(service.isRelayBridgeActive, isTrue);
     });
 
-    test('isPeerAlreadyConnectedOrPending auto-heals stale link silent >8s on new endpoint reconnection', () {
+    test('isPeerAlreadyConnectedOrPending auto-heals stale link silent >25s on new endpoint reconnection', () {
       final service = NearbyService();
       service.connectedDevices.clear();
       service.discoveredMeshPeers.clear();
@@ -298,7 +298,7 @@ void main() {
         publicKeyHex: '0123456789abcdef',
         hopCount: 1,
         directEndpoint: 'ep_stale',
-        lastSeen: DateTime.now().subtract(const Duration(seconds: 5)), // Silent for 5s (>3s)
+        lastSeen: DateTime.now().subtract(const Duration(seconds: 30)), // Truly silent for 30s (>25s)
       );
 
       // When scanned with fresh endpoint 'ep_fresh', it should supersede the stale link (return false to allow connection!)
@@ -309,14 +309,43 @@ void main() {
           peerDisplayName: 'Survivor Echo',
         ),
         isFalse,
-        reason: 'Should allow connection to fresh endpoint when old link was silent for >3s',
+        reason: 'Should allow connection to fresh endpoint when old link was silent for >25s',
       );
 
       // Verify the stale endpoint was cleaned up
       expect(service.connectedDevices.containsKey('ep_stale'), isFalse);
     });
 
-    test('isPeerAlreadyConnectedOrPending supersedes stale custom name link silent >3s', () {
+    test('isPeerAlreadyConnectedOrPending keeps active link safe when silent for only 5s (<=25s)', () {
+      final service = NearbyService();
+      service.connectedDevices.clear();
+      service.discoveredMeshPeers.clear();
+
+      service.connectedDevices['ep_live'] = 'Survivor Alpha';
+      service.discoveredMeshPeers['node_alpha'] = MeshPeer(
+        peerId: 'node_alpha',
+        peerName: 'Survivor Alpha',
+        publicKeyHex: '0123456789abcdef',
+        hopCount: 1,
+        directEndpoint: 'ep_live',
+        lastSeen: DateTime.now().subtract(const Duration(seconds: 5)), // Normal 5s gap
+      );
+
+      // When scanned with fresh endpoint 'ep_new_scan', it must NOT drop the active link
+      expect(
+        service.isPeerAlreadyConnectedOrPending(
+          peerNodeId: 'node_alpha',
+          endpointId: 'ep_new_scan',
+          peerDisplayName: 'Survivor Alpha',
+        ),
+        isTrue,
+        reason: 'Active connection must NOT be dropped by incoming beacon within 25s',
+      );
+
+      expect(service.connectedDevices.containsKey('ep_live'), isTrue);
+    });
+
+    test('isPeerAlreadyConnectedOrPending supersedes stale custom name link silent >25s', () {
       final service = NearbyService();
       service.connectedDevices.clear();
       service.discoveredMeshPeers.clear();
@@ -324,17 +353,17 @@ void main() {
       service.connectedDevices['ep_doctor_old'] = 'หมอสมศักดิ์';
       service.setEndpointActivityForTesting(
         'ep_doctor_old',
-        DateTime.now().subtract(const Duration(seconds: 5)),
+        DateTime.now().subtract(const Duration(seconds: 30)),
       );
 
-      // Old endpoint silent for >3s
+      // Old endpoint silent for >25s
       expect(
         service.isPeerAlreadyConnectedOrPending(
           endpointId: 'ep_doctor_new',
           peerDisplayName: 'หมอสมศักดิ์',
         ),
         isFalse,
-        reason: 'Should allow connection to fresh endpoint when custom name old link was silent for >3s',
+        reason: 'Should allow connection to fresh endpoint when custom name old link was silent for >25s',
       );
 
       // Verify the stale custom name endpoint was cleaned up

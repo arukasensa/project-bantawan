@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter1/features/chat/models/mesh_peer.dart';
@@ -225,6 +226,72 @@ void main() {
       // If bridge ep_b disconnects, 5-hop peer F becomes offline
       service.connectedDevices.remove('ep_b');
       expect(service.getPeerConnectionStatus(peerF), equals(PeerConnectionStatus.offline));
+    });
+
+    test('advertisedName bounds total length to <= 24 bytes and safeName <= 8 bytes even with Thai UTF-8 text', () {
+      final service = NearbyService();
+
+      // Thai name: "ผู้รอดชีวิต" (11 characters, 33 UTF-8 bytes)
+      service.deviceName = "ผู้รอดชีวิต";
+      final advThai = service.advertisedName;
+      final thaiBytes = utf8.encode(advThai);
+      expect(thaiBytes.length, lessThanOrEqualTo(24));
+      expect(advThai.startsWith('BW:'), isTrue);
+
+      final parsedThai = NearbyService.parseAdvertisedName(advThai);
+      expect(parsedThai.peerNodeId, isNotNull);
+      expect(parsedThai.peerName.isNotEmpty, isTrue);
+
+      // Long English name: "Survivor_Alpha_Echo_1234"
+      service.deviceName = "Survivor_Alpha_Echo_1234";
+      final advEng = service.advertisedName;
+      final engBytes = utf8.encode(advEng);
+      expect(engBytes.length, lessThanOrEqualTo(24));
+
+      // Short name
+      service.deviceName = "Bob";
+      final advShort = service.advertisedName;
+      final shortBytes = utf8.encode(advShort);
+      expect(shortBytes.length, lessThanOrEqualTo(24));
+      expect(advShort.endsWith(':Bob'), isTrue);
+    });
+
+    test('parseAdvertisedName supports both BW: format and legacy raw names', () {
+      final modern = NearbyService.parseAdvertisedName('BW:a1b2c3d4e5f6:Alice');
+      expect(modern.peerNodeId, equals('node_a1b2c3d4e5f6'));
+      expect(modern.peerName, equals('Alice'));
+
+      final legacy = NearbyService.parseAdvertisedName('LegacyDevice');
+      expect(legacy.peerNodeId, isNull);
+      expect(legacy.peerName, equals('LegacyDevice'));
+    });
+
+    test('Route poisoning with hopCount 99 immediately marks peer offline', () {
+      final service = NearbyService();
+      service.discoveredMeshPeers.clear();
+
+      final peer = MeshPeer(
+        peerId: 'node_target',
+        peerName: 'Victim',
+        publicKeyHex: 'key_victim',
+        hopCount: 99, // Poisoned tombstone
+        directEndpoint: null,
+      );
+      service.discoveredMeshPeers['node_target'] = peer;
+
+      expect(peer.isReachable, isFalse);
+      expect(service.getPeerConnectionStatus(peer), equals(PeerConnectionStatus.offline));
+    });
+
+    test('MeshPeer hopCount 99 is marked unreachable to prevent phantom count-to-infinity resurrection', () {
+      final peer = MeshPeer(
+        peerId: 'node_ghost',
+        peerName: 'Ghost',
+        publicKeyHex: 'key_ghost',
+        hopCount: 99,
+      );
+      expect(peer.isReachable, isFalse);
+      expect(peer.isDirect, isFalse);
     });
   });
 }

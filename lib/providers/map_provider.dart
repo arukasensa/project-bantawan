@@ -447,6 +447,18 @@ class MapProvider with ChangeNotifier {
         return true;
       }).toList();
 
+      // หากกรองตามรัศมีแล้วว่างเปล่า แต่ uniqueFacilities มีข้อมูล (เช่น เมล็ดข้อมูลฉุกเฉิน/ออฟไลน์)
+      // ให้ fallback นำสถานที่ที่ใกล้ที่สุดที่มีอยู่มาแสดงผลทันที
+      if (_facilities.isEmpty && uniqueFacilities.isNotEmpty) {
+        _facilities = uniqueFacilities.where((f) {
+          if (!MedicalFacilityClassifier.isValidFacility(f)) return false;
+          if (_selectedFilter != 'all') {
+            return f.type.toLowerCase() == _selectedFilter.toLowerCase();
+          }
+          return true;
+        }).toList();
+      }
+
       // 5. จัดเรียงลำดับสถานพยาบาลจากระยะใกล้ที่สุดไปไกลที่สุด โดยวัดจาก centerPos
       _facilities.sort(
         (a, b) => a

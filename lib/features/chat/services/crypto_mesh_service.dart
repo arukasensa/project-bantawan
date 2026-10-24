@@ -357,7 +357,7 @@ class CryptoMeshService {
       // 4. HKDF Dual Key Derivation: สกัด 64 bytes → AES Key (bytes 0-31) + HMAC Key (bytes 32-63)
       final keyMaterial = hkdfSha256(
         ikm: sharedSecret,
-        info: utf8.encode('BantawanAES256GCM_v5::$senderId::$recipientId'),
+        info: utf8.encode('BantawanE2EE_V5_AES256CTR_HMACSHA256::$senderId::$recipientId'),
         length: 64,
       );
       final aesKey = keyMaterial.sublist(0, 32);   // 256-bit AES Encryption Key
@@ -482,7 +482,7 @@ class CryptoMeshService {
       // 2. HKDF Dual Key Derivation (64 bytes)
       final keyMaterial = hkdfSha256(
         ikm: sharedSecret,
-        info: utf8.encode('BantawanAES256GCM_v5::$senderId::$recipientId'),
+        info: utf8.encode('BantawanE2EE_V5_AES256CTR_HMACSHA256::$senderId::$recipientId'),
         length: 64,
       );
       final aesKey  = keyMaterial.sublist(0, 32);

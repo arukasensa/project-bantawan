@@ -127,12 +127,14 @@ class LongdoService {
       final latitude = location?.latitude ?? lat ?? 7.0086;
       final longitude = location?.longitude ?? lon ?? 100.4747;
 
+      final effectiveLimit = limit.clamp(1, 100);
+
       final queryParams = <String, String>{
         'key': _apiKey,
         'lat': latitude.toString(),
         'lon': longitude.toString(),
         'span': span,
-        'limit': limit.toString(),
+        'limit': effectiveLimit.toString(),
         if (tag != null && tag.isNotEmpty) 'tag': tag,
         if (keyword != null && keyword.isNotEmpty) 'keyword': keyword,
       };
@@ -143,7 +145,7 @@ class LongdoService {
           ? Uri.parse('https://corsproxy.io/?${Uri.encodeComponent(directUri.toString())}')
           : directUri;
 
-      final response = await http.get(url);
+      final response = await http.get(url).timeout(const Duration(seconds: 15));
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);

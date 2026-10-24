@@ -302,4 +302,302 @@ class PoiCacheService {
       description: json['description'],
     );
   }
+
+  // ============================================================================
+  // 🚨 Section 4: Emergency Offline Pre-seeded Medical Facilities (Fallback Dataset)
+  // ============================================================================
+
+  /// 🏥 ฐานข้อมูลสถานพยาบาลฉุกเฉินระดับภูมิภาค (ฝังมากับแอปพลิเคชัน)
+  /// ใช้เป็นเกราะป้องกันสุดท้าย (Ultimate Fail-safe) เพื่อให้แอปพลิเคชันไม่มีวันแสดง 0 แห่ง
+  /// แม้ติดตั้งแอปครั้งแรกกลางป่า/พื้นที่ภัยพิบัติที่ไม่มีสัญญาณอินเทอร์เน็ตเลย
+  static final List<MedicalFacility> _emergencySeedFacilities = [
+    // --- อำเภอหาดใหญ่และจังหวัดสงขลา (พื้นที่นำร่องหลักของงานวิจัย) ---
+    MedicalFacility(
+      id: 'seed_hosp_psu',
+      name: 'โรงพยาบาลสงขลานครินทร์ (ม.อ. หาดใหญ่)',
+      type: 'hospital',
+      address: '15 ถนนกาญจนวณิชย์ ต.คอหงส์ อ.หาดใหญ่ จ.สงขลา 90110',
+      latitude: 7.0086,
+      longitude: 100.4980,
+      phone: '074-455000',
+      isOpen24Hours: true,
+      hasEmergency: true,
+      source: 'offline_seed',
+    ),
+    MedicalFacility(
+      id: 'seed_hosp_hatyai',
+      name: 'โรงพยาบาลหาดใหญ่',
+      type: 'hospital',
+      address: '182 ถนนรัถการ ต.หาดใหญ่ อ.หาดใหญ่ จ.สงขลา 90110',
+      latitude: 7.0142,
+      longitude: 100.4688,
+      phone: '074-273100',
+      isOpen24Hours: true,
+      hasEmergency: true,
+      source: 'offline_seed',
+    ),
+    MedicalFacility(
+      id: 'seed_hosp_mittraphap',
+      name: 'โรงพยาบาลมิตรภาพสามัคคี (ท่งเซียเซี่ยงตึ๊ง)',
+      type: 'hospital',
+      address: 'ถนนศุภสารรังสรรค์ ต.หาดใหญ่ อ.หาดใหญ่ จ.สงขลา 90110',
+      latitude: 7.0042,
+      longitude: 100.4735,
+      phone: '074-252111',
+      isOpen24Hours: true,
+      hasEmergency: true,
+      source: 'offline_seed',
+    ),
+    MedicalFacility(
+      id: 'seed_hosp_bkk_hy',
+      name: 'โรงพยาบาลกรุงเทพหาดใหญ่',
+      type: 'hospital',
+      address: '75 ซอย 15 ถนนเพชรเกษม ต.หาดใหญ่ อ.หาดใหญ่ จ.สงขลา 90110',
+      latitude: 7.0012,
+      longitude: 100.4856,
+      phone: '074-272800',
+      isOpen24Hours: true,
+      hasEmergency: true,
+      source: 'offline_seed',
+    ),
+    MedicalFacility(
+      id: 'seed_hosp_sikarin',
+      name: 'โรงพยาบาลศิครินทร์ หาดใหญ่',
+      type: 'hospital',
+      address: '169 ถนนนิพัทธ์สงเคราะห์ 1 ต.หาดใหญ่ อ.หาดใหญ่ จ.สงขลา 90110',
+      latitude: 7.0028,
+      longitude: 100.4682,
+      phone: '074-310310',
+      isOpen24Hours: true,
+      hasEmergency: true,
+      source: 'offline_seed',
+    ),
+    MedicalFacility(
+      id: 'seed_hosp_rajyindee',
+      name: 'โรงพยาบาลราษฎร์ยินดี',
+      type: 'hospital',
+      address: '119 ถนนราษฎร์ยินดี ต.หาดใหญ่ อ.หาดใหญ่ จ.สงขลา 90110',
+      latitude: 7.0035,
+      longitude: 100.4812,
+      phone: '074-200200',
+      isOpen24Hours: true,
+      hasEmergency: true,
+      source: 'offline_seed',
+    ),
+    MedicalFacility(
+      id: 'seed_hosp_songkhla',
+      name: 'โรงพยาบาลสงขลา (เกาะยอ)',
+      type: 'hospital',
+      address: 'ถนนสงขลา-ระโนด ต.พะวง อ.เมืองสงขลา จ.สงขลา 90100',
+      latitude: 7.1521,
+      longitude: 100.5982,
+      phone: '074-338100',
+      isOpen24Hours: true,
+      hasEmergency: true,
+      source: 'offline_seed',
+    ),
+    MedicalFacility(
+      id: 'seed_hosp_psych_sk',
+      name: 'โรงพยาบาลจิตเวชสงขลาราชนครินทร์',
+      type: 'hospital',
+      address: 'ต.พะวง อ.เมืองสงขลา จ.สงขลา 90100',
+      latitude: 7.1786,
+      longitude: 100.6148,
+      phone: '074-317100',
+      isOpen24Hours: true,
+      hasEmergency: true,
+      source: 'offline_seed',
+    ),
+    MedicalFacility(
+      id: 'seed_hosp_military_senanarong',
+      name: 'โรงพยาบาลค่ายเสนาณรงค์',
+      type: 'hospital',
+      address: 'ค่ายเสนาณรงค์ ต.คอหงส์ อ.หาดใหญ่ จ.สงขลา 90110',
+      latitude: 7.0345,
+      longitude: 100.5052,
+      phone: '074-586666',
+      isOpen24Hours: true,
+      hasEmergency: true,
+      source: 'offline_seed',
+    ),
+    MedicalFacility(
+      id: 'seed_hosp_namom',
+      name: 'โรงพยาบาลนาหม่อม',
+      type: 'hospital',
+      address: 'อ.นาหม่อม จ.สงขลา 90310',
+      latitude: 6.9845,
+      longitude: 100.5857,
+      phone: '074-383166',
+      isOpen24Hours: true,
+      hasEmergency: true,
+      source: 'offline_seed',
+    ),
+    MedicalFacility(
+      id: 'seed_hosp_klonghoikhong',
+      name: 'โรงพยาบาลคลองหอยโข่ง',
+      type: 'hospital',
+      address: 'อ.คลองหอยโข่ง จ.สงขลา 90230',
+      latitude: 6.8921,
+      longitude: 100.4215,
+      phone: '074-297055',
+      isOpen24Hours: true,
+      hasEmergency: true,
+      source: 'offline_seed',
+    ),
+    MedicalFacility(
+      id: 'seed_hosp_singhanakhon',
+      name: 'โรงพยาบาลสิงหนคร',
+      type: 'hospital',
+      address: 'อ.สิงหนคร จ.สงขลา 90280',
+      latitude: 7.2341,
+      longitude: 100.5489,
+      phone: '074-331000',
+      isOpen24Hours: true,
+      hasEmergency: true,
+      source: 'offline_seed',
+    ),
+    MedicalFacility(
+      id: 'seed_clinic_phetkasem',
+      name: 'ศูนย์บริการสาธารณสุขเทศบาลนครหาดใหญ่ (เพชรเกษม)',
+      type: 'clinic',
+      address: 'ถนนเพชรเกษม ต.หาดใหญ่ อ.หาดใหญ่ จ.สงขลา 90110',
+      latitude: 7.0125,
+      longitude: 100.4721,
+      phone: '074-243285',
+      isOpen24Hours: false,
+      hasEmergency: false,
+      source: 'offline_seed',
+    ),
+    MedicalFacility(
+      id: 'seed_clinic_khuanlang',
+      name: 'รพ.สต.บ้านหน้าควนลัง',
+      type: 'hospital',
+      address: 'ต.ควนลัง อ.หาดใหญ่ จ.สงขลา 90110',
+      latitude: 6.9950,
+      longitude: 100.4412,
+      phone: '074-251122',
+      isOpen24Hours: false,
+      hasEmergency: false,
+      source: 'offline_seed',
+    ),
+    MedicalFacility(
+      id: 'seed_pharm_osoth',
+      name: 'ร้านขายยาโอสถศาลา หาดใหญ่',
+      type: 'pharmacy',
+      address: 'ถนนศุภสารรังสรรค์ ต.หาดใหญ่ อ.หาดใหญ่ จ.สงขลา 90110',
+      latitude: 7.0075,
+      longitude: 100.4715,
+      phone: '074-234567',
+      isOpen24Hours: false,
+      hasEmergency: false,
+      source: 'offline_seed',
+    ),
+    MedicalFacility(
+      id: 'seed_pharm_boots',
+      name: 'บู๊ทส์ (Boots Pharmacy) ลีการ์เดนส์ หาดใหญ่',
+      type: 'pharmacy',
+      address: 'ถนนประชาธิปัตย์ ต.หาดใหญ่ อ.หาดใหญ่ จ.สงขลา 90110',
+      latitude: 7.0062,
+      longitude: 100.4712,
+      phone: '074-239100',
+      isOpen24Hours: false,
+      hasEmergency: false,
+      source: 'offline_seed',
+    ),
+
+    // --- กรุงเทพมหานครและปริมณฑล (ศูนย์การแพทย์ฉุกเฉินส่วนกลาง) ---
+    MedicalFacility(
+      id: 'seed_hosp_siriraj',
+      name: 'โรงพยาบาลศิริราช',
+      type: 'hospital',
+      address: '2 ถนนวังหลัง แขวงศิริราช เขตบางกอกน้อย กรุงเทพฯ 10700',
+      latitude: 13.7558,
+      longitude: 100.4857,
+      phone: '02-4191000',
+      isOpen24Hours: true,
+      hasEmergency: true,
+      source: 'offline_seed',
+    ),
+    MedicalFacility(
+      id: 'seed_hosp_chula',
+      name: 'โรงพยาบาลจุฬาลงกรณ์ สภากาชาดไทย',
+      type: 'hospital',
+      address: '1874 ถนนพระราม 4 แขวงปทุมวัน เขตปทุมวัน กรุงเทพฯ 10330',
+      latitude: 13.7314,
+      longitude: 100.5340,
+      phone: '02-2564000',
+      isOpen24Hours: true,
+      hasEmergency: true,
+      source: 'offline_seed',
+    ),
+    MedicalFacility(
+      id: 'seed_hosp_ramathibodi',
+      name: 'โรงพยาบาลรามาธิบดี',
+      type: 'hospital',
+      address: '270 ถนนพระราม 6 แขวงทุ่งพญาไท เขตราชเทวี กรุงเทพฯ 10400',
+      latitude: 13.7667,
+      longitude: 100.5269,
+      phone: '02-2011000',
+      isOpen24Hours: true,
+      hasEmergency: true,
+      source: 'offline_seed',
+    ),
+    MedicalFacility(
+      id: 'seed_hosp_rajavithi',
+      name: 'โรงพยาบาลราชวิถี',
+      type: 'hospital',
+      address: '2 ถนนพญาไท แขวงทุ่งพญาไท เขตราชเทวี กรุงเทพฯ 10400',
+      latitude: 13.7650,
+      longitude: 100.5375,
+      phone: '02-3548108',
+      isOpen24Hours: true,
+      hasEmergency: true,
+      source: 'offline_seed',
+    ),
+  ];
+
+  /// 📌 ดึงรายการสถานพยาบาลฉุกเฉินชุด Seed สำรองตามพิกัดและประเภท
+  static List<MedicalFacility> getEmergencySeedFacilities({
+    required double userLat,
+    required double userLng,
+    required double radiusKm,
+    FacilityType? type,
+  }) {
+    List<MedicalFacility> filtered = [];
+    for (final f in _emergencySeedFacilities) {
+      if (type != null) {
+        final fType = f.type.toLowerCase();
+        if (type == FacilityType.hospital && fType != 'hospital') continue;
+        if (type == FacilityType.clinic && fType != 'clinic') continue;
+        if (type == FacilityType.pharmacy && fType != 'pharmacy') continue;
+      }
+
+      final dist = _calculateDistance(userLat, userLng, f.latitude, f.longitude);
+      // หากอยู่ในรัศมีขยาย (เผื่อระยะ x 3 เท่าในกรณีฉุกเฉิน)
+      if (dist <= radiusKm * 3.0) {
+        filtered.add(f);
+      }
+    }
+
+    // หากไม่อยู่ในรัศมีที่ใกล้เคียง ให้คืนค่าสถานพยาบาลทั้งหมดที่ตรงประเภท เรียงตามระยะทาง
+    if (filtered.isEmpty) {
+      filtered = _emergencySeedFacilities.where((f) {
+        if (type == null) return true;
+        final fType = f.type.toLowerCase();
+        if (type == FacilityType.hospital && fType != 'hospital') return false;
+        if (type == FacilityType.clinic && fType != 'clinic') return false;
+        if (type == FacilityType.pharmacy && fType != 'pharmacy') return false;
+        return true;
+      }).toList();
+    }
+
+    // เรียงลำดับตามระยะทางจากผู้ใช้
+    filtered.sort((a, b) {
+      final distA = _calculateDistance(userLat, userLng, a.latitude, a.longitude);
+      final distB = _calculateDistance(userLat, userLng, b.latitude, b.longitude);
+      return distA.compareTo(distB);
+    });
+
+    return filtered;
+  }
 }

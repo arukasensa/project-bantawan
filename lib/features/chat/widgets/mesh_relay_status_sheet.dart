@@ -143,12 +143,30 @@ class _MeshRelayStatusSheetState extends State<MeshRelayStatusSheet> {
                         const SizedBox(height: 2),
                         Text(
                           isBridge
-                              ? '🟢 เครื่องนี้ทำหน้าที่เป็น "สะพานรีเลย์กลาง (Node B)"'
-                              : (directCount > 0 ? '🟢 เชื่อมต่อตรง (Direct BLE Node)' : 'โหนดปลายทาง (End Node)'),
+                              ? '🟣 เครื่องนี้ทำหน้าที่เป็น "สะพานรีเลย์กลาง (Node B)"'
+                              : (directCount > 0 ? '🟢 เชื่อมต่อตรง (Direct BLE Node)' : '⚪ โหนดปลายทาง (End Node)'),
                           style: TextStyle(
                             color: isBridge ? Colors.purpleAccent : (directCount > 0 ? Colors.cyanAccent : Colors.white60),
                             fontSize: 12,
                             fontWeight: (isBridge || directCount > 0) ? FontWeight.w600 : FontWeight.normal,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.06),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: Colors.white12),
+                          ),
+                          child: Text(
+                            '🆔 ${service.nodeId} (@${service.deviceName})',
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 10.5,
+                              fontFamily: 'monospace',
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ],
@@ -161,7 +179,7 @@ class _MeshRelayStatusSheetState extends State<MeshRelayStatusSheet> {
                 ],
               ),
 
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
 
               // 📊 Card 1: Live Link Topology Counters
               Row(
@@ -169,7 +187,7 @@ class _MeshRelayStatusSheetState extends State<MeshRelayStatusSheet> {
                   Expanded(
                     child: _buildMetricTile(
                       label: 'ต่อตรง (Direct BLE)',
-                      value: '$directCount / 4',
+                      value: '$directCount / ${NearbyService.maxDirectConnections}',
                       subtext: directCount >= 2 ? 'เชื่อมต่อครบ 2 ฝั่ง' : (directCount == 1 ? 'ต่อตรง 1 ฝั่ง' : 'ยังไม่มีใครต่อ'),
                       color: directCount > 0 ? Colors.cyanAccent : Colors.blueAccent,
                       icon: Icons.bluetooth_connected_rounded,

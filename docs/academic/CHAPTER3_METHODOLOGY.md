@@ -102,12 +102,12 @@ gantt
   * **Dart SDK (เวอร์ชัน `^3.10.4`):** ภาษาโปรแกรมเชิงวัตถุ รองรับ Sound Null Safety ป้องกันข้อผิดพลาด Null Pointer ระหว่างรันไทม์
   * **Flutter Framework (เวอร์ชัน 3.x Channel Stable):** เฟรมเวิร์กข้ามแพลตฟอร์มสำหรับสร้าง UI และตรรกะการทำงาน
 * **แพลตฟอร์มระบบปฏิบัติการเป้าหมาย (Target OS & Platform APIs):**
-  * **Android SDK:** กำหนด `minSdkVersion: 24` (รองรับ Android 7.0 ขึ้นไป) และ `targetSdkVersion: 34/35`
+  * **Android SDK:** กำหนด `minSdkVersion: 21` (API Level 21 Android 5.0 Lollipop ขึ้นไป ผ่าน `flutter.minSdkVersion`) และ `targetSdkVersion: 36` (Android 16)
   * **Android Native Subsystem (Kotlin `1.9.x` / Java 17):** สำหรับจัดการ Foreground Service, WakeLock, และ BootReceiver ระดับระบบปฏิบัติการ
 * **ระบบสื่อสารไร้สายเฉพาะกิจ (Peer-to-Peer Radio Engine):**
   * **Google Nearby Connections API:** ประยุกต์ใช้ยุทธศาสตร์ `Strategy.P2P_CLUSTER` เพื่อขับเคลื่อนโครงข่ายสื่อสารไร้สายไฮบริด BLE และ Wi-Fi Direct แบบไร้โครงสร้างพื้นฐาน
 * **ระบบฐานข้อมูลและการจัดเก็บข้อมูลความปลอดภัย (Persistence & Security):**
-  * **SQLite (`sqflite: ^2.3.0`):** ระบบจัดการฐานข้อมูลเชิงสัมพันธ์ในตัวเครื่อง กำหนด Schema Version: 7 (`_dbVersion = 7`) สำหรับจัดเก็บข้อความ ซองจดหมายคนเดินสาร และแพ็กเก็ตถาวร
+  * **SQLite (`sqflite: ^2.3.3+1`):** ระบบจัดการฐานข้อมูลเชิงสัมพันธ์ในตัวเครื่อง กำหนด Schema Version: 8 (`_dbVersion = 8`) สำหรับจัดเก็บข้อความ ซองจดหมายคนเดินสาร (พร้อมฟิลด์ `recipientCallsign`) และแพ็กเก็ตถาวร
   * **Flutter Secure Storage (`flutter_secure_storage: ^9.0.0`):** จัดเก็บกุญแจลับส่วนตัว X25519 Private Key ใน Hardware KeyStore / TEE ของสมาร์ตโฟน
 * **ระบบแผนที่และเซ็นเซอร์กายภาพ (GIS & Sensor Hardware):**
   * **Flutter Map (`flutter_map: ^6.1.0`):** เรนเดอร์แผนที่ราสเตอร์ OpenStreetMap จากแคชไฟล์ออฟไลน์
@@ -661,7 +661,7 @@ sequenceDiagram
 
 1. **โครงสร้างซองจดหมายเสมือน (`MuleEnvelope`):**
    * บรรจุเพย์โหลดที่เข้ารหัสลับแล้ว (`encryptedPayload`, `payloadIv`, `payloadAuthTag`) ทำให้โหนดคนเดินสารไม่สามารถแอบอ่านเนื้อหาได้
-   * กำหนดอายุขัยของซองจดหมาย (`expiresAt`) โดยมีอายุเริ่มต้น **24 ชั่วโมง (`Duration(hours: 24)`)** เพื่อป้องกันซองจดหมายค้างในระบบถาวร
+   * กำหนดอายุขัยของซองจดหมาย (`expiresAt`) โดยมีอายุเริ่มต้น **48 ชั่วโมง (`Duration(hours: 48)`)** เพื่อป้องกันซองจดหมายค้างในระบบถาวร
    * กำหนดเพดานการส่งต่อของคนเดินสาร **`maxHops = 5` (ส่งต่อระหว่างคนเดินสารได้สูงสุด 5 ทอด)** เพื่อป้องกันปัญหาการสะสมซองจดหมายซ้ำซ้อนจนล้นพื้นที่จัดเก็บ
 2. **กระบวนการนำพาและการส่งมอบ (Store, Carry, and Forward):**
    * **Store:** ซองจดหมายถูกบันทึกลงฐานข้อมูล SQLite ตาราง `mule_envelopes` สถานะ `'CARRIED'`
@@ -1018,7 +1018,7 @@ CREATE TABLE mule_envelopes (
     senderSignature TEXT NOT NULL,      -- ข้อมูลลายเซ็นดิจิทัลสำหรับยืนยันความถูกต้อง
     isUrgentSOS INTEGER NOT NULL DEFAULT 0, -- ธงระบุซองจดหมายขอความช่วยเหลือฉุกเฉินด่วน (1 = ด่วน)
     createdAt TEXT NOT NULL,            -- วันที่และเวลาที่สร้างซองจดหมายขึ้น
-    expiresAt TEXT NOT NULL,            -- เวลาหมดอายุของซองจดหมาย (ดีฟอลต์ 24 ชั่วโมง)
+    expiresAt TEXT NOT NULL,            -- เวลาหมดอายุของซองจดหมาย (ดีฟอลต์ 48 ชั่วโมง)
     hopCarryCount INTEGER NOT NULL DEFAULT 0, -- จำนวนครั้งที่ซองจดหมายถูกส่งต่อระหว่างคนเดินสาร
     maxHops INTEGER NOT NULL DEFAULT 5, -- เพดานจำนวนครั้งสูงสุดที่อนุญาตให้คนเดินสารส่งต่อ (ดีฟอลต์ 5 ทอด)
     status TEXT NOT NULL DEFAULT 'CARRIED'   -- สถานะซองจดหมาย: 'CARRIED' (กำลังนำพา) หรือ 'DELIVERED'
@@ -1026,7 +1026,7 @@ CREATE TABLE mule_envelopes (
 ```
 * **ดัชนีเพิ่มความเร็ว (Performance Indexes):**
   * `idx_mule_recipient`: กำหนดบน `(recipientNodeId)` เพื่อค้นหาซองจดหมายที่ต้องส่งมอบเมื่อพบโหนดปลายทาง
-  * `idx_mule_expires`: กำหนดบน `(expiresAt)` เพื่อตรวจสอบและลบซองจดหมายที่หมดอายุเกิน 24 ชั่วโมง
+  * `idx_mule_expires`: กำหนดบน `(expiresAt)` เพื่อตรวจสอบและลบซองจดหมายที่หมดอายุเกิน 48 ชั่วโมง
 
 ---
 

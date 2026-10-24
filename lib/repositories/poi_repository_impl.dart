@@ -50,9 +50,18 @@ class PoiRepositoryImpl implements IPoiRepository {
     final connectivity = ConnectivityService().currentResult;
     final isOffline = connectivity == ConnectivityResult.none;
 
-    // 2. หากอยู่ในโหมดออฟไลน์: สลับไปดึงข้อมูลจากแคชในเครื่องทันที
-    if (isOffline) {
-      return await PoiCacheService.getCachedFacilities(
+    // 2. หากอยู่ในโหมดออฟไลน์ (และไม่ได้กด forceRefresh): สลับไปดึงข้อมูลจากแคชในเครื่องทันที
+    if (isOffline && !forceRefresh) {
+      final cached = await PoiCacheService.getCachedFacilities(
+        userLat: location.latitude,
+        userLng: location.longitude,
+        radiusKm: radiusKm,
+        type: type,
+      );
+      if (cached.isNotEmpty) {
+        return cached;
+      }
+      return PoiCacheService.getEmergencySeedFacilities(
         userLat: location.latitude,
         userLng: location.longitude,
         radiusKm: radiusKm,
@@ -72,19 +81,22 @@ class PoiRepositoryImpl implements IPoiRepository {
 
         if (isCacheValid) {
           // หากแคชยังสดใหม่ ไม่จำเป็นต้องยิง API ให้เปลืองเน็ตและแบตเตอรี่ คืนค่าแคชได้ทันที
-          return await PoiCacheService.getCachedFacilities(
+          final cached = await PoiCacheService.getCachedFacilities(
             userLat: location.latitude,
             userLng: location.longitude,
             radiusKm: radiusKm,
             type: type,
           );
+          if (cached.isNotEmpty) {
+            return cached;
+          }
         }
       }
 
       final span = '${radiusKm.toInt()}km';
 
-      // ─── Longdo Multi-Query Parallel Search ───
-      // ยิงค้นหาด้วย keyword/tag ที่เจาะจงเฉพาะสถานพยาบาลจริง
+      // ─── Longdo Parallel Search ───
+      // ยิงค้นหาด้วย tag/keyword ที่เจาะจงเฉพาะสถานพยาบาลจริง (จำกัด Limit และ Timeout ที่เหมาะสม)
       final List<Future<List<Map<String, dynamic>>>> longdoFutures = [];
       final List<Future<List<Map<String, dynamic>>>> osmFutures = [];
 
@@ -99,9 +111,9 @@ class PoiRepositoryImpl implements IPoiRepository {
             tag: tag,
             keyword: keyword,
             location: location,
-            limit: tag != null ? 500 : 300,
+            limit: 60,
             span: span,
-          );
+          ).timeout(const Duration(seconds: 12), onTimeout: () => []);
           for (final item in res) {
             item['_queryType'] = defaultType;
           }
@@ -111,32 +123,21 @@ class PoiRepositoryImpl implements IPoiRepository {
         }
       }
 
-      if (type == null || type == FacilityType.hospital) {
+      if (type == null) {
+        longdoFutures.add(queryLongdo(tag: 'hospital', defaultType: 'hospital'));
+        longdoFutures.add(queryLongdo(tag: 'clinic', defaultType: 'clinic'));
+        longdoFutures.add(queryLongdo(tag: 'pharmacy', defaultType: 'pharmacy'));
+        longdoFutures.add(queryLongdo(keyword: 'โรงพยาบาล', defaultType: 'hospital'));
+      } else if (type == FacilityType.hospital) {
         longdoFutures.add(queryLongdo(tag: 'hospital', defaultType: 'hospital'));
         longdoFutures.add(queryLongdo(keyword: 'โรงพยาบาล', defaultType: 'hospital'));
-        longdoFutures.add(queryLongdo(keyword: 'hospital', defaultType: 'hospital'));
-        longdoFutures.add(queryLongdo(keyword: 'ศูนย์การแพทย์', defaultType: 'hospital'));
-      }
-      if (type == null || type == FacilityType.clinic) {
-        // ค้นหาคลินิก สถานีอนามัย รพ.สต. และทันตกรรม
+      } else if (type == FacilityType.clinic) {
         longdoFutures.add(queryLongdo(tag: 'clinic', defaultType: 'clinic'));
         longdoFutures.add(queryLongdo(keyword: 'คลินิก', defaultType: 'clinic'));
-        longdoFutures.add(queryLongdo(keyword: 'clinic', defaultType: 'clinic'));
         longdoFutures.add(queryLongdo(keyword: 'ทันตกรรม', defaultType: 'clinic'));
-        longdoFutures.add(queryLongdo(keyword: 'รพ.สต.', defaultType: 'hospital')); // รพ.สต. เป็นโรงพยาบาล
-        longdoFutures.add(queryLongdo(keyword: 'โรงพยาบาลส่งเสริมสุขภาพตำบล', defaultType: 'hospital'));
-        longdoFutures.add(queryLongdo(keyword: 'สถานีอนามัย', defaultType: 'clinic'));
-        longdoFutures.add(queryLongdo(keyword: 'ศูนย์บริการสาธารณสุข', defaultType: 'clinic'));
-        longdoFutures.add(queryLongdo(keyword: 'คลินิกเวชกรรม', defaultType: 'clinic'));
-      }
-      if (type == null || type == FacilityType.pharmacy) {
-        // เจาะจงเฉพาะร้านขายยาและเภสัชกรรม ป้องกันคำว่า 'ยา' ปลอม
+      } else if (type == FacilityType.pharmacy) {
         longdoFutures.add(queryLongdo(tag: 'pharmacy', defaultType: 'pharmacy'));
         longdoFutures.add(queryLongdo(keyword: 'ร้านขายยา', defaultType: 'pharmacy'));
-        longdoFutures.add(queryLongdo(keyword: 'ร้านยา', defaultType: 'pharmacy'));
-        longdoFutures.add(queryLongdo(keyword: 'เภสัช', defaultType: 'pharmacy'));
-        longdoFutures.add(queryLongdo(keyword: 'pharmacy', defaultType: 'pharmacy'));
-        longdoFutures.add(queryLongdo(keyword: 'ฟาร์มาซี', defaultType: 'pharmacy'));
       }
 
       // ─── Overpass API (OSM) ───
@@ -156,7 +157,6 @@ class PoiRepositoryImpl implements IPoiRepository {
       for (int i = 0; i < osmStart; i++) {
         longdoResults.addAll(resultsList[i]);
       }
-      // รวมผลลัพธ์จาก OSM
       final List<Map<String, dynamic>> osmResults = [];
       for (int i = osmStart; i < resultsList.length; i++) {
         osmResults.addAll(resultsList[i]);
@@ -170,20 +170,31 @@ class PoiRepositoryImpl implements IPoiRepository {
             .where((item) => item['id'] != null && item['name'] != null)
             .map((item) {
           final rawName = (item['name'] ?? '').toString().trim();
-          final rawTag = (item['tag'] ?? '').toString().trim();
+          final rawTag = (item['tag'] is List)
+              ? (item['tag'] as List).join(' ')
+              : (item['tag'] ?? '').toString().trim();
+          final qType = (item['_queryType'] ?? '').toString().trim();
 
           // หากติด Blacklist (สัตว์เลี้ยง, ขนส่ง, ร้านอาหาร, กีฬา, ทหาร, สำนักงาน ฯลฯ) ตัดทิ้งทันที
           if (MedicalFacilityClassifier.isBlacklisted(rawName, tag: rawTag)) {
             return null;
           }
 
-          final detectedType = MedicalFacilityClassifier.classify(
+          String? detectedType = MedicalFacilityClassifier.classify(
             name: rawName,
-            tag: rawTag,
+            tag: rawTag.isNotEmpty ? rawTag : qType,
           );
 
-          // ⚠️ หากไม่สามารถจำแนกว่าเป็นสถานพยาบาลมนุษย์แท้จริง ให้ตัดทิ้งทันที
-          // ห้ามเดาหรือ fallback เป็น queryType เด็ดขาด เพราะ Longdo ส่งผลลัพธ์ปนเปื้อนจาก keyword ในที่อยู่/ข้อความ
+          if (detectedType == null && qType.isNotEmpty) {
+            final lowerTag = rawTag.toLowerCase();
+            if (lowerTag.contains('hospital') ||
+                lowerTag.contains('clinic') ||
+                lowerTag.contains('pharmacy') ||
+                lowerTag.contains('สถานพยาบาล')) {
+              detectedType = qType;
+            }
+          }
+
           if (detectedType == null) {
             return null;
           }
@@ -295,18 +306,48 @@ class PoiRepositoryImpl implements IPoiRepository {
 
       final List<MedicalFacility> result = deduped.take(2000).toList();
 
-      // บันทึกอัปเดตแคชลงเครื่องออฟไลน์แบบอะซิงค์ (เบื้องหลัง)
-      PoiCacheService.saveFacilities(
-        result,
-        centerLat: location.latitude,
-        centerLng: location.longitude,
-        radiusKm: radiusKm,
-      );
+      if (result.isNotEmpty) {
+        // บันทึกอัปเดตแคชลงเครื่องออฟไลน์แบบอะซิงค์ (เบื้องหลัง)
+        PoiCacheService.saveFacilities(
+          result,
+          centerLat: location.latitude,
+          centerLng: location.longitude,
+          radiusKm: radiusKm,
+        );
+        return result;
+      }
 
-      return result;
+      // หาก API ออนไลน์ไม่พบข้อมูลหรือคืนค่าว่าง (0 แห่ง):
+      // ห้ามคืนค่าว่าง ให้ดึงแคชเดิมในเครื่องมาแสดงผลทันที
+      final cached = await PoiCacheService.getCachedFacilities(
+        userLat: location.latitude,
+        userLng: location.longitude,
+        radiusKm: radiusKm,
+        type: type,
+      );
+      if (cached.isNotEmpty) {
+        return cached;
+      }
+
+      // หากแคชเดิมยังไม่มี (เช่น ติดตั้งใหม่/เปิดแอปครั้งแรก) ให้ดึง Emergency Seeds
+      return PoiCacheService.getEmergencySeedFacilities(
+        userLat: location.latitude,
+        userLng: location.longitude,
+        radiusKm: radiusKm,
+        type: type,
+      );
     } catch (e) {
       // หากยิง API ล้มเหลว ให้ดึงค่าในแคชที่บันทึกไว้ในเครื่องทดแทนทันที
-      return await PoiCacheService.getCachedFacilities(
+      final cached = await PoiCacheService.getCachedFacilities(
+        userLat: location.latitude,
+        userLng: location.longitude,
+        radiusKm: radiusKm,
+        type: type,
+      );
+      if (cached.isNotEmpty) {
+        return cached;
+      }
+      return PoiCacheService.getEmergencySeedFacilities(
         userLat: location.latitude,
         userLng: location.longitude,
         radiusKm: radiusKm,

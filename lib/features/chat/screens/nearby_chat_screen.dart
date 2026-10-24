@@ -1706,6 +1706,13 @@ class _NearbyChatScreenState extends State<NearbyChatScreen>
           .where((m) => m.recipientId == peer.peerId && m.status == 'PENDING')
           .length;
 
+      final unreadCount = service.messages
+          .where((m) =>
+              m.senderId == peer.peerId &&
+              (m.recipientId == service.nodeId || m.recipientId == service.deviceName) &&
+              m.status != 'READ')
+          .length;
+
       final String buttonLabel = pendingCount > 0
           ? 'ฝากไว้ ($pendingCount)'
           : (isOffline ? 'ฝากข้อความ' : 'แชท');
@@ -1880,6 +1887,29 @@ class _NearbyChatScreenState extends State<NearbyChatScreen>
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (unreadCount > 0)
+                Container(
+                  margin: const EdgeInsets.only(right: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.redAccent,
+                    borderRadius: BorderRadius.circular(10),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.redAccent.withValues(alpha: 0.5),
+                        blurRadius: 6,
+                      ),
+                    ],
+                  ),
+                  child: Text(
+                    unreadCount > 99 ? '99+' : '$unreadCount',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
               ElevatedButton.icon(
                 onPressed: () {
                   HapticFeedback.selectionClick();
@@ -4219,11 +4249,13 @@ class _NearbyChatScreenState extends State<NearbyChatScreen>
                       String? error;
                       if (isPrivate && targetPeerId != null) {
                         final targetPeer = service.discoveredMeshPeers[targetPeerId];
-                        final isTargetOnline = targetPeer != null &&
+                        final isTargetReachable = targetPeer != null &&
+                            targetPeer.isReachable &&
+                            targetPeer.hopCount < 99 &&
                             service.getPeerConnectionStatus(targetPeer) != PeerConnectionStatus.offline;
 
-                        if (!isTargetOnline && service.connectedDevices.isNotEmpty) {
-                          // 🎒 ปลายทางออฟไลน์ แต่มีอุปกรณ์อื่นเชื่อมต่ออยู่ -> แสดงตัวเลือกฝากคนเดินสาร (Data Mule) หรือรอส่งเอง
+                        if (!isTargetReachable && (targetPeer == null || targetPeer.hopCount >= 99) && service.connectedDevices.isNotEmpty) {
+                          // 🎒 ปลายทางออฟไลน์และไม่อยู่ใน Mesh แต่มีอุปกรณ์อื่นเชื่อมต่ออยู่ -> แสดงตัวเลือกฝากคนเดินสาร (Data Mule) หรือรอส่งเอง
                           _showOfflineSendChoiceModal(
                             service: service,
                             recipientId: targetPeerId,
@@ -4278,6 +4310,14 @@ class _NearbyChatScreenState extends State<NearbyChatScreen>
                       } else {
                         _msgController.clear();
                         setState(() {});
+                        if (isPrivate &&
+                            targetPeerId != null &&
+                            service.messages.isNotEmpty &&
+                            service.messages.first.status == 'PENDING') {
+                          _showStoreAndForwardSuccessBanner(
+                            recipientName: targetPeerName ?? targetPeerId,
+                          );
+                        }
                       }
                     }
                   },
@@ -4541,25 +4581,7 @@ class _NearbyChatScreenState extends State<NearbyChatScreen>
                     if (err == null) {
                       _msgController.clear();
                       setState(() {});
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Row(
-                              children: [
-                                const Icon(Icons.schedule_send_rounded, color: Colors.white, size: 18),
-                                const SizedBox(width: 8),
-                                Text(
-                                  isThai
-                                      ? 'บันทึกข้อความรอส่งอัตโนมัติเมื่อพบปลายทาง'
-                                      : 'Message queued locally for delivery upon encounter',
-                                ),
-                              ],
-                            ),
-                            backgroundColor: const Color(0xFF334155),
-                            duration: const Duration(seconds: 2),
-                          ),
-                        );
-                      }
+                      _showStoreAndForwardSuccessBanner(recipientName: recipientName);
                     }
                   },
                   borderRadius: BorderRadius.circular(16),
@@ -4915,42 +4937,11 @@ class _NearbyChatScreenState extends State<NearbyChatScreen>
     if (err == null) {
       _msgController.clear();
       setState(() {});
-      if (mounted) {
-        final isThai = Localizations.localeOf(context).languageCode == 'th';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                const Icon(Icons.backpack_rounded, color: Colors.amberAccent, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    carrierEndpointIds.length > 1
-                        ? (isThai
-                            ? '🎒 ฝากซองจดหมายผ่าน $carrierSummaryName เรียบร้อยแล้ว!'
-                            : '🎒 Envelopes dispatched to $carrierSummaryName successfully!')
-                        : (isThai
-                            ? '🎒 ฝากซองจดหมายผ่าน @$carrierSummaryName เรียบร้อยแล้ว!'
-                            : '🎒 Envelope dispatched via @$carrierSummaryName successfully!'),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            backgroundColor: const Color(0xFF1E293B),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(color: Colors.amberAccent.withValues(alpha: 0.6)),
-            ),
-            duration: const Duration(seconds: 3),
-          ),
-        );
-      }
+      _showDataMuleSuccessBanner(
+        recipientName: recipientName,
+        carrierSummaryName: carrierSummaryName,
+        carrierCount: carrierEndpointIds.length,
+      );
     } else {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -4961,6 +4952,150 @@ class _NearbyChatScreenState extends State<NearbyChatScreen>
         );
       }
     }
+  }
+
+  /// 📥 แสดงการแจ้งเตือนฝากข้อความในเครื่องตนเองสำเร็จ (Local Store & Forward)
+  void _showStoreAndForwardSuccessBanner({required String recipientName}) {
+    if (!mounted) return;
+    HapticFeedback.mediumImpact();
+    final isThai = Localizations.localeOf(context).languageCode == 'th';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.cyanAccent.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.schedule_send_rounded,
+                color: Colors.cyanAccent,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isThai
+                        ? '📥 ฝากข้อความในเครื่องสำเร็จ'
+                        : '📥 Message Queued Locally',
+                    style: const TextStyle(
+                      color: Colors.cyanAccent,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13.5,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    isThai
+                        ? 'ข้อความถึง @$recipientName ถูกเข้ารหัส E2EE และบันทึกในคิวออฟไลน์แล้ว ระบบจะส่งมอบอัตโนมัติเมื่อพบกัน'
+                        : 'E2EE encrypted and saved in offline queue for @$recipientName. Delivered automatically upon encounter.',
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 11.5,
+                      height: 1.3,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: const Color(0xFF0F172A),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: Colors.cyanAccent.withValues(alpha: 0.6),
+            width: 1.2,
+          ),
+        ),
+        duration: const Duration(seconds: 4),
+      ),
+    );
+  }
+
+  /// 🎒 แสดงการแจ้งเตือนฝากข้อความกับคนเดินสารสำเร็จ (Data Mule Dispatched)
+  void _showDataMuleSuccessBanner({
+    required String recipientName,
+    required String carrierSummaryName,
+    required int carrierCount,
+  }) {
+    if (!mounted) return;
+    HapticFeedback.mediumImpact();
+    final isThai = Localizations.localeOf(context).languageCode == 'th';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.amberAccent.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.backpack_rounded,
+                color: Colors.amberAccent,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isThai
+                        ? '🎒 ฝากคนเดินสารสำเร็จ (Data Mule)'
+                        : '🎒 Data Mule Dispatched',
+                    style: const TextStyle(
+                      color: Colors.amberAccent,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13.5,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    carrierCount > 1
+                        ? (isThai
+                            ? 'ส่งมอบซองจดหมายเข้ารหัส E2EE ให้ $carrierSummaryName ($carrierCount โหนด) แล้ว จะนำส่งให้ @$recipientName ทันทีเมื่อเดินทางไปพบกัน'
+                            : 'E2EE envelope entrusted to $carrierSummaryName ($carrierCount nodes) to deliver to @$recipientName upon encounter')
+                        : (isThai
+                            ? 'ส่งมอบซองจดหมายเข้ารหัส E2EE ให้ @$carrierSummaryName แล้ว จะนำส่งให้ @$recipientName ทันทีเมื่อเดินทางไปพบกัน (คนหิ้วอ่านไม่ได้: Zero-Knowledge)'
+                            : 'E2EE envelope entrusted to @$carrierSummaryName to deliver to @$recipientName upon encounter (Zero-Knowledge)'),
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 11.5,
+                      height: 1.3,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: const Color(0xFF0F172A),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: Colors.amberAccent.withValues(alpha: 0.7),
+            width: 1.2,
+          ),
+        ),
+        duration: const Duration(seconds: 4),
+      ),
+    );
   }
 }
 

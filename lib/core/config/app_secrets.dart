@@ -16,9 +16,15 @@
 class AppSecrets {
   AppSecrets._();
 
-  /// API Key ของ Longdo Map (ใช้กับ Longdo REST / POI Search / Traffic Tile)
-  static const String longdoApiKey = String.fromEnvironment('LONGDO_API_KEY');
+  /// Default API Key สำหรับ Longdo Map กรณีที่ไม่ได้ส่ง --dart-define เข้ามาตอนคอมไพล์
+  static const String _defaultLongdoKey = 'dbdf5b58f8ab78d6646afdfc7bfdc2bc';
 
-  /// true เมื่อมีการส่ง LONGDO_API_KEY เข้ามาตอนคอมไพล์
+  /// API Key ของ Longdo Map (ใช้กับ Longdo REST / POI Search / Traffic Tile)
+  static const String longdoApiKey = String.fromEnvironment(
+    'LONGDO_API_KEY',
+    defaultValue: _defaultLongdoKey,
+  );
+
+  /// true เมื่อมี LONGDO_API_KEY พร้อมใช้งาน
   static bool get hasLongdoKey => longdoApiKey.isNotEmpty;
 }

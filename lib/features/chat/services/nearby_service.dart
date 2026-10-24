@@ -16,6 +16,8 @@ import '../models/mule_envelope.dart';
 import 'crypto_mesh_service.dart';
 import 'identity_service.dart';
 import 'chat_database_helper.dart';
+import 'package:flutter1/features/notifications/models/app_notification.dart';
+import 'package:flutter1/features/notifications/services/notification_service.dart';
 
 /// ============================================================================
 /// 🏗️ BANTAWAN Layered Network & Security Architecture
@@ -294,14 +296,32 @@ class NearbyService extends ChangeNotifier {
   /// อนุญาตให้แต่ละอุปกรณ์ทำหน้าที่เป็นทั้งโหนดค้นหา (Discoverer) และโหนดโฆษณาสัญญาณ (Advertiser)
   final Strategy strategy = Strategy.P2P_CLUSTER;
 
+  /// โควต้าจำนวนสายเชื่อมต่อตรง (Direct BLE Links) สูงสุดต่อ 1 เครื่อง
+  /// จำกัดไว้ที่ 3 โหนดเพื่อให้เกิด Cluster Degree ที่เสถียรที่สุดบนชิป Android
+  static const int maxDirectConnections = 3;
+
   String deviceName = "Survivor"; // ชื่อเรียกประจำอุปกรณ์ (Device Callsign)
 
   /// 🏷️ ชื่อที่ใช้ประกาศผ่าน Google Nearby BLE/Wi-Fi (Advertised Name)
-  /// รูปแบบ: `BW:[nodeIdPrefix]:[deviceName]` (เช่น `BW:a1b2c3d4e5f6:Survivor`)
-  /// ควบคุมขนาดไม่ให้เกิน 26 ไบต์เพื่อให้บรรจุใน Single BLE Legacy Advertising Frame (< 31B)
+  /// รูปแบบ: `BW:[nodeIdPrefix]:[safeName]` (เช่น `BW:a1b2c3d4e5f6:Surv`)
+  /// ควบคุมขนาดไม่ให้เกิน 24 ไบต์เด็ดขาด เพื่อให้บรรจุใน Single BLE Legacy Advertising Frame (< 31B)
   String get advertisedName {
     final cleanId = nodeId.replaceFirst('node_', '');
-    final safeName = deviceName.length > 10 ? deviceName.substring(0, 10) : deviceName;
+    // 🛡️ ป้องกัน BLE Legacy Advertising Packet Overflow (>31 Bytes):
+    // Prefix 'BW:$cleanId:' ใช้ 16 Bytes ดังนั้นชื่อ safeName ต้องไม่เกิน 8 Bytes (UTF-8)
+    // เพื่อให้ขนาดรวมไม่เกิน 24 Bytes บรรจุลงกรอบ BLE 31 Bytes ได้อย่างปลอดภัย 100%
+    String safeName = deviceName.trim();
+    if (safeName.isEmpty) safeName = 'Node';
+    List<int> bytes = utf8.encode(safeName);
+    if (bytes.length > 8) {
+      while (bytes.length > 8 && safeName.isNotEmpty) {
+        safeName = safeName.substring(0, safeName.length - 1);
+        bytes = utf8.encode(safeName);
+      }
+    }
+    if (safeName.isEmpty) {
+      safeName = cleanId.substring(0, min(4, cleanId.length));
+    }
     return 'BW:$cleanId:$safeName';
   }
 
@@ -313,7 +333,7 @@ class NearbyService extends ChangeNotifier {
       if (parts.length >= 3) {
         final cleanId = parts[1].replaceFirst('node_', '');
         final name = parts.sublist(2).join(':');
-        return (peerNodeId: 'node_$cleanId', peerName: name);
+        return (peerNodeId: 'node_$cleanId', peerName: name.isNotEmpty ? name : 'node_$cleanId');
       }
     }
     return (peerNodeId: null, peerName: rawName);
@@ -352,6 +372,12 @@ class NearbyService extends ChangeNotifier {
 
   DateTime? _lastForceRescanTime;
 
+  /// ⏱️ ขีดจำกัดเวลาเงียบเพื่อพิจารณาว่าสายเชื่อมต่อเดิมขาดจริง (Stale Link Timeout)
+  /// ตั้งไว้ที่ 25 วินาที เพื่อให้ครอบคลุมรอบ Heartbeat (ทุก 6s) และ Active Ping Probe (ที่ 15s)
+  /// ป้องกันไม่ให้การสแกนพบ Beacon จากเครื่องเดิมในอากาศมาสั่งตัดสายเชื่อมต่อที่ยังทำงานได้ดีอยู่
+  static const int defaultStaleLinkTimeoutSeconds = 25;
+  int staleLinkTimeoutSeconds = defaultStaleLinkTimeoutSeconds;
+
   /// 🛡️ ตรวจสอบว่ามีเพื่อนโหนดนี้เชื่อมต่ออยู่แล้ว หรืออยู่ระหว่างขอเชื่อมต่อหรือไม่
   /// ป้องกัน Duplicate Connection Request ซ้ำซ้อน ซึ่งเป็นสาเหตุหลักที่ทำให้คลัสเตอร์ 3 โหนดหลุดล้มระเนระนาด
   @visibleForTesting
@@ -370,10 +396,9 @@ class NearbyService extends ChangeNotifier {
           connectedDevices.containsKey(existingPeer.directEndpoint)) {
         if (existingPeer.directEndpoint == endpointId) return true;
         final lastAct = _endpointLastActivity[existingPeer.directEndpoint!] ?? existingPeer.lastSeen;
-        // ⚡ เร่งความเร็วการ Reconnect: ลด Stale Timeout เหลือ > 3 วินาที (จากเดิม 8 วินาที)
-        // เมื่อเครื่องเป้าหมายเปิดใหม่แล้วส่ง Beacon มา จะปลด Endpoint เก่าและจับคู่ทันที
-        if (DateTime.now().difference(lastAct).inSeconds > 3) {
-          debugPrint('[Nearby Reconnect] 🔄 Stale link ${existingPeer.directEndpoint} for $peerNodeId silent >3s. Superseding with $endpointId.');
+        // 🛡️ ป้องกันตัดสายผิดพลาด: เฉพาะเมื่อโหนดเดิมเงียบสนิทเกิน 25 วินาที (หลุดจริง) จึงจะยอมรับ Endpoint ใหม่
+        if (DateTime.now().difference(lastAct).inSeconds > staleLinkTimeoutSeconds) {
+          debugPrint('[Nearby Reconnect] 🔄 Stale link ${existingPeer.directEndpoint} for $peerNodeId silent >${staleLinkTimeoutSeconds}s. Superseding with $endpointId.');
           try {
             Nearby().disconnectFromEndpoint(existingPeer.directEndpoint!).catchError((_) => 0);
           } catch (_) {}
@@ -397,8 +422,8 @@ class NearbyService extends ChangeNotifier {
             .firstOrNull;
         if (oldEpEntry != null && _endpointLastActivity.containsKey(oldEpEntry.key)) {
           final lastAct = _endpointLastActivity[oldEpEntry.key]!;
-          if (DateTime.now().difference(lastAct).inSeconds > 3) {
-            debugPrint('[Nearby Reconnect] 🔄 Stale name link ${oldEpEntry.key} for $peerDisplayName silent >3s. Superseding with $endpointId.');
+          if (DateTime.now().difference(lastAct).inSeconds > staleLinkTimeoutSeconds) {
+            debugPrint('[Nearby Reconnect] 🔄 Stale name link ${oldEpEntry.key} for $peerDisplayName silent >${staleLinkTimeoutSeconds}s. Superseding with $endpointId.');
             try {
               Nearby().disconnectFromEndpoint(oldEpEntry.key).catchError((_) => 0);
             } catch (_) {}
@@ -555,13 +580,23 @@ class NearbyService extends ChangeNotifier {
   String? lastTraceAckResult;
 
   /// ตรวจสอบว่าเครื่องเรากำลังทำหน้าที่เป็นโหนดสะพานรีเลย์ (Relay Bridge) อยู่หรือไม่
-  /// ต้องเชื่อมต่อตั้งแต่ 2 โหนดขึ้นไป และต้องมีโหนดปลายทางที่ได้ยินผ่านรีเลย์ (2+ Hops) หรือมีการส่งต่อแพ็กเก็ตจริง
+  /// ต้องเชื่อมต่อตั้งแต่ 2 โหนดขึ้นไป และมีโหนดในเครือข่ายที่ต้องพึ่งพาการรีเลย์ หรือเพิ่งมีการ Forward ข้อมูลจริง
   bool get isRelayBridgeActive {
     if (connectedDevices.length < 2) return false;
+
+    // 1) มีโหนดในตารางค้นพบที่เป็นมัลติฮอป (hopCount > 1) และต้องพึ่งพาการรีเลย์
     final hasRelayedPeers = discoveredMeshPeers.values.any((p) {
-      return p.hopCount > 1 && getPeerConnectionStatus(p) != PeerConnectionStatus.offline;
+      return p.hopCount > 1 && getPeerConnectionStatus(p) == PeerConnectionStatus.relayed;
     });
-    return hasRelayedPeers || relayedPacketCount > 0;
+    if (hasRelayedPeers) return true;
+
+    // 2) หรือเพิ่งมีการ Forward / Relay แพ็กเก็ตจริงในเครือข่ายภายใน 60 วินาทีที่ผ่านมา
+    if (lastRelayedPacketTime != null &&
+        DateTime.now().difference(lastRelayedPacketTime!).inSeconds <= 60) {
+      return true;
+    }
+
+    return false;
   }
 
 
@@ -675,10 +710,11 @@ class NearbyService extends ChangeNotifier {
   final Map<String, DateTime> _ingressBlacklist = {};
 
   /// 🛡️ ตรวจสอบว่าแพ็กเก็ตจาก senderId นี้ได้รับอนุญาตให้ประมวลผลและรีเลย์หรือไม่
-  /// - จำกัดไม่เกิน 10 แพ็กเก็ตใน 5 วินาที ต่อ 1 senderId
+  /// - จำกัดไม่เกิน 10 แพ็กเก็ตใน 5 วินาที ต่อ 1 senderId (เฉพาะ Live User Message)
+  /// - หากเป็น Historical Sync หรือ Control Packet (Ack/Announce/SOS) จะไม่ถูกจำกัด
   /// - หากเกิน 20 แพ็กเก็ตใน 5 วินาที จะถูก Blacklist ชั่วคราว 60 วินาที
-  bool _checkIngressRateLimit(String senderId) {
-    if (senderId.isEmpty) return true;
+  bool _checkIngressRateLimit(String senderId, {bool isSystemOrHistorical = false}) {
+    if (senderId.isEmpty || isSystemOrHistorical) return true;
     final now = DateTime.now();
 
     // 1. ตรวจสอบสถานะ Blacklist ชั่วคราว
@@ -1044,8 +1080,8 @@ class NearbyService extends ChangeNotifier {
   /// 📡 เริ่มสแกนหาสัญญาณ Discovery ภายใน พร้อม Callback จับคู่ (Auto-Retry 4 ครั้ง)
   Future<void> _startDiscoveryInternal() async {
     // หากหยุดชั่วคราวเพราะสล็อตเต็ม ให้ข้าม
-    if (isDiscoveryPaused || connectedDevices.length >= 4) {
-      debugPrint('[Nearby Discovery] 🛑 Discovery paused: direct peer slots full (${connectedDevices.length}/4)');
+    if (isDiscoveryPaused || connectedDevices.length >= maxDirectConnections) {
+      debugPrint('[Nearby Discovery] 🛑 Discovery paused: direct peer slots full (${connectedDevices.length}/$maxDirectConnections)');
       return;
     }
 
@@ -1062,14 +1098,24 @@ class NearbyService extends ChangeNotifier {
             // ✅ Fix 1: ข้ามเครื่องตัวเอง (ตรวจจาก Node ID ถาวร หรือ Advertised Name ตัวเอง)
             if (name == advertisedName ||
                 (peerNodeId != null && peerNodeId == nodeId)) {
+              debugPrint('[Nearby Discovery] ⚠️ Dropped self-endpoint: $name (id: $id, myNodeId: $nodeId)');
               return;
             }
 
-            // ✅ Fix 2: ตรวจสอบโควต้า Direct Connections (จำกัด 4 โหนดต่อตรง)
-            if (connectedDevices.length >= 4) {
-              debugPrint('[Nearby Discovery] 🛑 Direct peer quota full (4/4). Pausing discovery.');
+            // ✅ Fix 2: ตรวจสอบโควต้า Direct Connections (จำกัด maxDirectConnections โหนดต่อตรง)
+            if (connectedDevices.length >= maxDirectConnections) {
+              debugPrint('[Nearby Discovery] 🛑 Direct peer quota full ($maxDirectConnections/$maxDirectConnections). Pausing discovery.');
               _checkAndAdjustDiscoveryState();
               return;
+            }
+
+            // 🧭 Topology Governor: หากมีสายต่อตรง 2 เส้นขึ้นไปแล้ว และโหนดนี้สามารถเข้าถึงได้ผ่าน Mesh อยู่แล้ว ให้ข้ามเพื่อไม่ให้แย่งต่อตรงซ้ำซ้อน
+            if (connectedDevices.length >= 2 && peerNodeId != null) {
+              final knownPeer = discoveredMeshPeers[peerNodeId];
+              if (knownPeer != null && knownPeer.isReachable && knownPeer.hopCount > 1) {
+                debugPrint('[Nearby Discovery] 🧭 Peer $peerDisplayName ($peerNodeId) already reachable via Mesh (${knownPeer.hopCount} hops). Skipping direct collision.');
+                return;
+              }
             }
 
             // ✅ Fix 3: ตรวจสอบ Negative Caching Cooldown (ป้องกัน retry loop รัวๆ)
@@ -1148,7 +1194,7 @@ class NearbyService extends ChangeNotifier {
           endpointId: id,
         ) ||
         !isDiscovering ||
-        connectedDevices.length >= 4) {
+        connectedDevices.length >= maxDirectConnections) {
       return;
     }
     _pendingConnectionEndpoints.add(id);
@@ -1267,10 +1313,10 @@ class NearbyService extends ChangeNotifier {
     String? peerNodeId,
     required int attempt,
   }) {
-    if (_isManuallyStopped || !isDiscovering || connectedDevices.length >= 4) return;
+    if (_isManuallyStopped || !isDiscovering || connectedDevices.length >= maxDirectConnections) return;
     final delayMs = 400 * attempt + Random().nextInt(200);
     Future.delayed(Duration(milliseconds: delayMs), () {
-      if (_isManuallyStopped || !isDiscovering || connectedDevices.length >= 4) return;
+      if (_isManuallyStopped || !isDiscovering || connectedDevices.length >= maxDirectConnections) return;
       if (_isPeerAlreadyConnectedOrPending(
             peerNodeId: peerNodeId,
             peerDisplayName: peerDisplayName,
@@ -1325,7 +1371,7 @@ class NearbyService extends ChangeNotifier {
     }
   }
 
-  /// 🔌 จัดการเมื่อการเชื่อมต่อกับ Endpoint ขาดหาย (Fast Topology Reconvergence)
+  /// 🔌 จัดการเมื่อการเชื่อมต่อกับ Endpoint ขาดหาย (Fast Topology Reconvergence & Route Poisoning)
   Future<void> _handleEndpointDisconnected(String endpointId, {String source = 'Nearby'}) async {
     _pendingConnectionEndpoints.remove(endpointId);
     _pendingPeerNames.remove(endpointId);
@@ -1334,9 +1380,11 @@ class NearbyService extends ChangeNotifier {
     _endpointLastActivity.remove(endpointId);
     connectedDevices.remove(endpointId);
 
-    // 1. ปรับสถานะโหนดที่เคยต่อตรงผ่าน endpoint นี้เป็น Offline (hopCount = 99)
+    // 1. บันทึกและปรับสถานะโหนดที่เคยต่อตรงผ่าน endpoint นี้เป็น Offline (hopCount = 99)
+    final lostPeerIds = <String>[];
     for (final entry in discoveredMeshPeers.entries.toList()) {
       if (entry.value.directEndpoint == endpointId) {
+        lostPeerIds.add(entry.key);
         discoveredMeshPeers[entry.key] = entry.value.copyWith(
           hopCount: 99,
           directEndpoint: null,
@@ -1345,8 +1393,33 @@ class NearbyService extends ChangeNotifier {
       }
     }
     _reversePathTable.removeWhere((_, endpoint) => endpoint == endpointId);
-    debugPrint('[Nearby $source] 🔌 Disconnected: $endpointId');
+    debugPrint('[Nearby $source] 🔌 Disconnected: $endpointId (Lost peers: ${lostPeerIds.join(', ')})');
     notifyListeners();
+
+    // ☠️ Route Poisoning (Disconnect Tombstone): ส่งแจ้งเพื่อนบ้านที่เหลือว่าโหนดเหล่านี้หลุดแล้ว
+    // ป้องกัน Count-to-Infinity หรือการสะท้อนกลับมาเป็น Hop 3 จากเพื่อนบ้าน (Phantom Echo)
+    if (lostPeerIds.isNotEmpty && connectedDevices.isNotEmpty) {
+      for (final lostId in lostPeerIds) {
+        final poisonMsg = NearbyMessage(
+          senderId: lostId,
+          senderName: 'UNREACHABLE',
+          content: 'PEER_UNREACHABLE',
+          timestamp: DateTime.now(),
+          isPeerAnnounce: true,
+          hopCount: 99,
+          ttl: 3,
+          isRelayed: true,
+        );
+        _processedMessageIds.add(poisonMsg.id);
+        final poisonBytes = utf8.encode(jsonEncode(poisonMsg.toJson()));
+        for (final remainingEp in connectedDevices.keys.toList()) {
+          try {
+            await Nearby().sendBytesPayload(remainingEp, poisonBytes);
+          } catch (_) {}
+        }
+      }
+      debugPrint('[Route Poisoning] ☠️ Broadcasted PEER_UNREACHABLE for ${lostPeerIds.length} nodes to remaining neighbors.');
+    }
 
     // 🛑 ตรวจสอบการหยุดทำงาน: หากผู้ใช้สั่งปิด หรือเครือข่ายไม่ได้ทำงานอยู่
     // ให้หยุดทันที ไม่ทำการ auto-reconnect หรือปลุกสแกนเนอร์ขึ้นมาเอง (แก้ปัญหา Zombie Reconnect)
@@ -1389,14 +1462,14 @@ class NearbyService extends ChangeNotifier {
   }
 
   /// 🛑 ตรวจสอบและสลับสถานะการสแกน Discovery ตามจำนวน Direct Connections (Slot Management)
-  /// - หากเชื่อมต่อตรงครบ 4 โหนด: สั่ง Nearby().stopDiscovery() พักการสแกนเพื่อรักษาแบนด์วิดท์
-  /// - หากลดลงต่ำกว่า 4 โหนด: ปลุกการสแกนกลับมาทันที (Resume Discovery)
+  /// - หากเชื่อมต่อตรงครบ maxDirectConnections โหนด: สั่ง Nearby().stopDiscovery() พักการสแกนเพื่อรักษาแบนด์วิดท์
+  /// - หากลดลงต่ำกว่า maxDirectConnections โหนด: ปลุกการสแกนกลับมาทันที (Resume Discovery)
   Future<void> _checkAndAdjustDiscoveryState() async {
     if (!isAdvertising && !isDiscovering && !isDiscoveryPaused) return;
 
-    if (connectedDevices.length >= 4) {
+    if (connectedDevices.length >= maxDirectConnections) {
       if (isDiscovering && !isDiscoveryPaused) {
-        debugPrint('[Nearby Slots] 🔒 Direct peer slots full (4/4). Pausing discovery to preserve bandwidth.');
+        debugPrint('[Nearby Slots] 🔒 Direct peer slots full ($maxDirectConnections/$maxDirectConnections). Pausing discovery to preserve bandwidth.');
         try {
           await Nearby().stopDiscovery();
           isDiscovering = false;
@@ -1408,7 +1481,7 @@ class NearbyService extends ChangeNotifier {
       }
     } else {
       if (isDiscoveryPaused) {
-        debugPrint('[Nearby Slots] 🔓 Direct peer slot available (${connectedDevices.length}/4). Resuming discovery.');
+        debugPrint('[Nearby Slots] 🔓 Direct peer slot available (${connectedDevices.length}/$maxDirectConnections). Resuming discovery.');
         isDiscoveryPaused = false;
         await _startDiscoveryInternal();
         notifyListeners();
@@ -1476,8 +1549,8 @@ class NearbyService extends ChangeNotifier {
     _lastDiscoveryRestartTime = now;
     Future.delayed(const Duration(milliseconds: 300), () async {
       if (_isManuallyStopped) return;
-      // รีเฟรชได้เสมอหากอุปกรณ์เชื่อมต่อตรงยังไม่เต็มโควต้า (< 4 โหนด)
-      if (connectedDevices.length < 4 && !isDiscoveryPaused) {
+      // รีเฟรชได้เสมอหากอุปกรณ์เชื่อมต่อตรงยังไม่เต็มโควต้า (< maxDirectConnections โหนด)
+      if (connectedDevices.length < maxDirectConnections && !isDiscoveryPaused) {
         debugPrint('[Nearby] 🔄 Auto-recovering: Fast cycling discovery scanner & beacon...');
         try {
           if (isDiscovering) {
@@ -1515,10 +1588,10 @@ class NearbyService extends ChangeNotifier {
         return;
       }
 
-      // 2. Gentle cycling: ทำเฉพาะตอนที่ว่างสนิท และไม่มีอุปกรณ์ใดเชื่อมต่อหรือรอเชื่อมต่อเลย
+      // 2. Gentle cycling: ทำเมื่อยังมีสล็อตเชื่อมต่อว่างอยู่ เพื่อปลุก BLE Scanner ของ Android ให้มองเห็นเครื่องใหม่
       // เว้นระยะอย่างน้อย 60 วินาทีเพื่อไม่ให้ชนเพดาน BLE scan rate limit ของ Android
-      if (connectedDevices.isEmpty && _pendingConnectionEndpoints.isEmpty) {
-        debugPrint('[Nearby Watchdog] Gentle cycling BLE discovery scanner while idle...');
+      if (connectedDevices.length < maxDirectConnections && _pendingConnectionEndpoints.isEmpty) {
+        debugPrint('[Nearby Watchdog] Gentle cycling BLE discovery scanner to discover new arriving peers...');
         try {
           await Nearby().stopDiscovery();
           await Future.delayed(const Duration(milliseconds: 300));
@@ -1650,9 +1723,9 @@ class NearbyService extends ChangeNotifier {
       }
     }
 
-    // ✅ Fix 2: ปฏิเสธหากโควต้าเชื่อมต่อตรงเต็ม 4 โหนด
-    if (connectedDevices.length >= 4) {
-      debugPrint('[Nearby] 🚫 Direct peer slots full (4/4). Rejecting incoming connection: $id');
+    // ✅ Fix 2: ปฏิเสธหากโควต้าเชื่อมต่อตรงเต็มขีดจำกัด
+    if (connectedDevices.length >= maxDirectConnections) {
+      debugPrint('[Nearby] 🚫 Direct peer slots full ($maxDirectConnections/$maxDirectConnections). Rejecting incoming connection: $id');
       Nearby().rejectConnection(id);
       return;
     }
@@ -1665,7 +1738,7 @@ class NearbyService extends ChangeNotifier {
     Nearby().acceptConnection(
       id,
       onPayLoadRecieved: (endpointId, payload) async {
-        _endpointLastActivity[endpointId] = DateTime.now();
+        _refreshPeerLiveness(endpointId);
         // เมื่อได้รับแพ็กเก็ตข้อมูลประเภท Byte Payload
         if (payload.type == PayloadType.BYTES) {
           final str = utf8.decode(payload.bytes!);
@@ -1674,7 +1747,16 @@ class NearbyService extends ChangeNotifier {
 
             // 💓 ตรวจสอบว่าเป็นแพ็กเก็ตกระตุ้นสัญญาณ (MESH_PING) หรือไม่
             if (json is Map<String, dynamic> && json['isPing'] == true) {
-              debugPrint('[Nearby] 💓 Received MESH_PING probe from $endpointId');
+              debugPrint('[Nearby] 💓 Received MESH_PING probe from $endpointId. Replying with MESH_PONG...');
+              _sendPongReply(endpointId);
+              _refreshPeerLiveness(endpointId);
+              return;
+            }
+
+            // 🏓 ตรวจสอบว่าเป็นแพ็กเก็ตตอบรับกระตุ้นสัญญาณ (MESH_PONG) หรือไม่
+            if (json is Map<String, dynamic> && json['isPong'] == true) {
+              debugPrint('[Nearby] 🏓 Received MESH_PONG reply from $endpointId. Link is confirmed healthy.');
+              _refreshPeerLiveness(endpointId);
               return;
             }
 
@@ -1719,7 +1801,11 @@ class NearbyService extends ChangeNotifier {
             // ------------------------------------------------------------------
             // 🛡️ 2.5 Ingress & Relay Rate Limiter Guard (ป้องกัน DoS / Mesh Flooding)
             // ------------------------------------------------------------------
-            if (!_checkIngressRateLimit(msg.senderId)) {
+            final isSystemOrHistorical = packetAge.inSeconds > 5 ||
+                msg.isAck ||
+                msg.isPeerAnnounce ||
+                msg.isSOS;
+            if (!_checkIngressRateLimit(msg.senderId, isSystemOrHistorical: isSystemOrHistorical)) {
               return;
             }
 
@@ -2014,16 +2100,8 @@ class NearbyService extends ChangeNotifier {
       },
       onPayloadTransferUpdate: (endpointId, payloadTransferUpdate) {
         if (payloadTransferUpdate.status == PayloadStatus.FAILURE) {
-          debugPrint('[Nearby Payload Guard] ⚠️ Payload transfer to $endpointId failed.');
-          // ตรวจสอบว่าโหนดนี้เงียบหายไปนานเกิน 15 วินาทีหรือไม่ หากใช่ ให้ตัดการเชื่อมต่อทันที
-          for (final peer in discoveredMeshPeers.values.toList()) {
-            if (peer.directEndpoint == endpointId) {
-              if (DateTime.now().difference(peer.lastSeen).inSeconds > 15) {
-                _handleEndpointDisconnected(endpointId, source: 'PayloadTransferFailure');
-              }
-              break;
-            }
-          }
+          debugPrint('[Nearby Payload Guard] ⚠️ Payload transfer to $endpointId failed. Sending active ping probe to check link health.');
+          _sendPingProbe(endpointId);
         }
       },
     );
@@ -2032,6 +2110,25 @@ class NearbyService extends ChangeNotifier {
   /// 🌐 1.5 จัดการแพ็กเก็ตแจ้งตัวตนในโครงข่าย Mesh (Peer Discovery Packet Processing)
   Future<void> _handlePeerAnnounce(NearbyMessage msg, String fromEndpointId) async {
     if (msg.senderId == nodeId || msg.senderId == deviceName) return; // ไม่ประมวลผลประกาศของตนเอง
+
+    // ☠️ Route Poisoning Interception: หากเป็นแพ็กเก็ตแจ้งว่าโหนดหลุด ให้ปรับสถานะโหนดนั้นเป็น Offline ทันที
+    if (msg.content == 'PEER_UNREACHABLE' || msg.hopCount >= 99) {
+      if (discoveredMeshPeers.containsKey(msg.senderId)) {
+        final existing = discoveredMeshPeers[msg.senderId]!;
+        final hasActiveDirect = existing.directEndpoint != null && connectedDevices.containsKey(existing.directEndpoint);
+        if (!hasActiveDirect) {
+          discoveredMeshPeers[msg.senderId] = existing.copyWith(
+            hopCount: 99,
+            directEndpoint: null,
+            lastSeen: DateTime.fromMillisecondsSinceEpoch(0),
+          );
+          _reversePathTable.remove(msg.senderId);
+          debugPrint('[PEER UNREACHABLE] 🔌 Peer ${msg.senderId} marked offline via Route Poisoning.');
+          notifyListeners();
+        }
+      }
+      return;
+    }
 
     // 1. 🛡️ Cryptographic Identity Binding Check (ยืนยัน Node ID ตรงกับ Public Key จริง)
     if (msg.peerPublicKey != null && msg.peerPublicKey!.isNotEmpty) {
@@ -2071,6 +2168,12 @@ class NearbyService extends ChangeNotifier {
     // 2. 🧭 Routing Engine Hop Count & TTL Control (คำนวณระยะทอดอย่างถูกต้อง ไม่เชื่อตัวเลขลอยๆ)
     final existingPeer = discoveredMeshPeers[msg.senderId];
     final bool isDirectLink = connectedDevices.containsKey(fromEndpointId);
+
+    // 🛡️ Anti-Resurrection Guard: ป้องกันการฟื้นชีพโหนดที่หลุดไปแล้วให้กลายเป็น Hop 3+ (Phantom Echo Loop)
+    if (existingPeer != null && existingPeer.hopCount >= 99 && msg.isRelayed && msg.hopCount > 2) {
+      debugPrint('[PEER ANNOUNCE GUARD] 🛑 Rejected phantom echo for offline peer ${msg.senderId} with ${msg.hopCount} hops.');
+      return;
+    }
 
     // 🛡️ ตรวจสอบว่าเรามีสายต่อตรงทางกายภาพ (Direct BLE Link) กับโหนดนี้อยู่แล้วหรือไม่
     final bool hasActiveDirectLink = existingPeer != null &&
@@ -2241,6 +2344,12 @@ class NearbyService extends ChangeNotifier {
     // 2. ส่งต่อรายชื่อโหนดอื่นๆ ที่ยังออนไลน์อยู่ให้โหนดใหม่
     for (var peer in discoveredMeshPeers.values) {
       if (peer.peerId != nodeId && peer.peerId != deviceName && peer.isReachable) {
+        // 🛡️ Split Horizon Guard: ไม่ส่งโฆษณาเส้นทางย้อนกลับไปยัง Endpoint ที่เป็นคนแนะนำโหนดนี้มาให้เรา
+        if (_reversePathTable[peer.peerId] == targetEndpointId ||
+            peer.directEndpoint == targetEndpointId) {
+          continue;
+        }
+
         final syncMsg = NearbyMessage(
           senderId: peer.peerId,
           senderName: peer.peerName,
@@ -2395,6 +2504,30 @@ class NearbyService extends ChangeNotifier {
       }));
       Nearby().sendBytesPayload(endpointId, pingBytes);
     } catch (_) {}
+  }
+
+  /// 🏓 ส่งสัญญาณ Pong ตอบกลับ Ping เพื่อยืนยัน Liveness สองทิศทาง
+  void _sendPongReply(String endpointId) {
+    try {
+      final pongBytes = utf8.encode(jsonEncode({
+        'isPong': true,
+        'senderId': nodeId,
+        'timestamp': DateTime.now().millisecondsSinceEpoch,
+      }));
+      Nearby().sendBytesPayload(endpointId, pongBytes);
+    } catch (_) {}
+  }
+
+  /// 🔄 ฟื้นฟูสถานะความสดใหม่ของ Endpoint และ MeshPeer ที่เกี่ยวข้อง (Liveness Refresh)
+  void _refreshPeerLiveness(String endpointId) {
+    final now = DateTime.now();
+    _endpointLastActivity[endpointId] = now;
+    for (final peer in discoveredMeshPeers.values.toList()) {
+      if (peer.directEndpoint == endpointId) {
+        discoveredMeshPeers[peer.peerId] = peer.copyWith(lastSeen: now);
+        break;
+      }
+    }
   }
 
   /// ✉️ ส่งสัญญาณ ACK ตอบรับสถานะกลับไปยังผู้ส่ง (Reverse Mesh Routing)
@@ -2600,10 +2733,10 @@ class NearbyService extends ChangeNotifier {
       final jsonStr = jsonEncode(msg.toJson());
       final bytes = utf8.encode(jsonStr);
 
-      // 🛑 กรณีปลายทางออฟไลน์ชัดเจน (ไม่อยู่ในระยะเชื่อมต่อ 1-hop หรือ Multi-hop):
+      // 🛑 กรณีปลายทางออฟไลน์และไม่มีอุปกรณ์ใดเชื่อมต่ออยู่เลยรอบตัว (เครือข่ายออฟไลน์โดยสิ้นเชิง):
       // บันทึกลงตาราง pending_messages ทันที เพื่อรอส่งอัตโนมัติเมื่อพบกัน (Direct Store-and-Forward)
-      if (!isTargetOnline) {
-        debugPrint('[PrivateMsg] 📤 Target $targetNodeId is offline — queuing message ${msg.id} in pending_messages for direct delivery on reconnect.');
+      if (connectedDevices.isEmpty || (!isTargetOnline && targetPeer == null)) {
+        debugPrint('[PrivateMsg] 📤 Target $targetNodeId is offline and no mesh neighbors — queuing message ${msg.id} in pending_messages.');
         await ChatDatabaseHelper.instance.insertPendingMessage(
           id: msg.id,
           recipientNodeId: targetNodeId,
@@ -2750,6 +2883,7 @@ class NearbyService extends ChangeNotifier {
 
     debugPrint('[PendingQ] 📤 Found ${pending.length} pending message(s) for $peerNodeId. Delivering now...');
 
+    int deliveredCount = 0;
     for (final row in pending) {
       final String msgId = row['id'] as String;
       final String payload = row['payload'] as String;
@@ -2759,6 +2893,7 @@ class NearbyService extends ChangeNotifier {
 
         // ลบออกจากคิวหลังส่งสำเร็จ
         await ChatDatabaseHelper.instance.deletePendingMessage(msgId);
+        deliveredCount++;
 
         // อัปเดตสถานะใน UI จาก PENDING → SENDING (ACK จะเปลี่ยนเป็น DELIVERED ภายหลัง)
         final idx = messages.indexWhere((m) => m.id == msgId);
@@ -2771,6 +2906,24 @@ class NearbyService extends ChangeNotifier {
         debugPrint('[PendingQ] ❌ Failed to deliver pending msg $msgId: $e');
       }
     }
+
+    if (deliveredCount > 0) {
+      final peerName = discoveredMeshPeers[peerNodeId]?.peerName ?? peerNodeId;
+      _showMuleAlert(
+        '📬 ส่งมอบข้อความที่ฝากไว้สำเร็จ',
+        'ระบบได้ส่งมอบข้อความที่คุณเคยฝากไว้ให้ @$peerName เรียบร้อยแล้ว',
+      );
+      NotificationService.instance.addNotification(
+        AppNotification(
+          id: 'pending_del_${DateTime.now().millisecondsSinceEpoch}',
+          title: '📬 ส่งมอบข้อความที่ฝากไว้สำเร็จ',
+          body: 'ข้อความที่คุณฝากไว้ในคิวออฟไลน์ถูกส่งมอบให้ @$peerName เรียบร้อยแล้วเมื่อเข้าใกล้กัน',
+          category: NotificationCategory.mule,
+          timestamp: DateTime.now(),
+        ),
+      );
+    }
+
     notifyListeners();
   }
 
@@ -3086,6 +3239,19 @@ class NearbyService extends ChangeNotifier {
           messages[idx] = messages[idx].copyWith(status: 'MULE_CARRIED');
           ChatDatabaseHelper.instance.updateMessageStatus(envId, 'MULE_CARRIED');
           notifyListeners();
+          _showMuleAlert(
+            '🎒 คนเดินสารรับฝากสำเร็จ',
+            'โหนดเพื่อนบ้านได้รับซองจดหมายเข้ารหัสของคุณแล้ว กำลังนำส่งให้ปลายทาง',
+          );
+          NotificationService.instance.addNotification(
+            AppNotification(
+              id: 'mule_ack_${DateTime.now().millisecondsSinceEpoch}',
+              title: '🎒 คนเดินสารรับฝากข้อความสำเร็จ',
+              body: 'โหนดเพื่อนบ้านยืนยันรับซองจดหมายเข้ารหัสของคุณแล้ว กำลังนำส่งให้ปลายทาง',
+              category: NotificationCategory.mule,
+              timestamp: DateTime.now(),
+            ),
+          );
         }
       }
     } else if (action == 'MULE_RELAY') {
@@ -3177,6 +3343,15 @@ class NearbyService extends ChangeNotifier {
             _showMuleAlert(
               '✅ ข้อความส่งถึงมือแล้ว',
               'ข้อความที่คุณฝากคนส่งสารถูกนำส่งถึงผู้รับเรียบร้อยแล้ว',
+            );
+            NotificationService.instance.addNotification(
+              AppNotification(
+                id: 'mule_deliv_${DateTime.now().millisecondsSinceEpoch}',
+                title: '✅ ข้อความคนเดินสารถึงมือแล้ว',
+                body: 'ข้อความที่คุณฝากคนส่งสารถูกนำส่งถึงผู้รับเรียบร้อยแล้ว',
+                category: NotificationCategory.mule,
+                timestamp: DateTime.now(),
+              ),
             );
           }
         }
@@ -3774,8 +3949,9 @@ class NearbyService extends ChangeNotifier {
     const NotificationDetails details = NotificationDetails(
       android: androidDetails,
     );
+    final notifId = (DateTime.now().millisecondsSinceEpoch % 100000) + 200;
     await _notifications.show(
-      205,
+      notifId,
       title,
       content,
       details,
