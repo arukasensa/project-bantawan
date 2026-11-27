@@ -7,7 +7,7 @@ import '../models/mule_envelope.dart';
 
 // ============================================================================
 // 📦 BANTAWAN SQLite Chat Database Helper: ChatDatabaseHelper (Layer 4)
-// 
+//
 // ┌─────────────────────────────────────────────────────────┐
 // │                     BANTAWAN App                        │
 // ├─────────────────────────────────────────────────────────┤
@@ -17,7 +17,7 @@ import '../models/mule_envelope.dart';
 // ├─────────────────────────────────────────────────────────┤
 // │   SQLite Local Store (ChatDatabaseHelper: Persistence)   │
 // └─────────────────────────────────────────────────────────┘
-// 
+//
 // ตัวจัดการฐานข้อมูล SQLite ท้องถิ่นสำหรับจัดเก็บข้อความแชทถาวร (Persistent Offline Storage)
 // รองรับการแยกห้องแชทด้วย Node ID ถาวร, การอัปเดตสถานะ ACK (SENDING/DELIVERED/READ)
 // และระบบ Auto-Purge ป้องกันขนาดฐานข้อมูลบวมเกินขนาดที่กำหนด
@@ -230,9 +230,15 @@ class ChatDatabaseHelper {
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
       try {
-        await db.execute('ALTER TABLE $tableMessages ADD COLUMN $colMediaPath TEXT;');
-        await db.execute('ALTER TABLE $tableMessages ADD COLUMN $colMediaType TEXT;');
-        await db.execute('ALTER TABLE $tableMessages ADD COLUMN $colDurationSeconds INTEGER;');
+        await db.execute(
+          'ALTER TABLE $tableMessages ADD COLUMN $colMediaPath TEXT;',
+        );
+        await db.execute(
+          'ALTER TABLE $tableMessages ADD COLUMN $colMediaType TEXT;',
+        );
+        await db.execute(
+          'ALTER TABLE $tableMessages ADD COLUMN $colDurationSeconds INTEGER;',
+        );
       } catch (e) {
         debugPrint('[SQLITE MIGRATION] Column addition error: $e');
       }
@@ -317,16 +323,22 @@ class ChatDatabaseHelper {
     }
     if (oldVersion < 7) {
       try {
-        await db.execute('ALTER TABLE $tableMuleEnvelopes ADD COLUMN maxHops INTEGER NOT NULL DEFAULT 3;');
+        await db.execute(
+          'ALTER TABLE $tableMuleEnvelopes ADD COLUMN maxHops INTEGER NOT NULL DEFAULT 3;',
+        );
       } catch (e) {
         debugPrint('[SQLITE MIGRATION] maxHops column addition error: $e');
       }
     }
     if (oldVersion < 8) {
       try {
-        await db.execute('ALTER TABLE $tableMuleEnvelopes ADD COLUMN recipientCallsign TEXT NOT NULL DEFAULT "";');
+        await db.execute(
+          'ALTER TABLE $tableMuleEnvelopes ADD COLUMN recipientCallsign TEXT NOT NULL DEFAULT "";',
+        );
       } catch (e) {
-        debugPrint('[SQLITE MIGRATION] recipientCallsign column addition error: $e');
+        debugPrint(
+          '[SQLITE MIGRATION] recipientCallsign column addition error: $e',
+        );
       }
     }
     if (oldVersion < 9) {
@@ -382,8 +394,13 @@ class ChatDatabaseHelper {
   }) async {
     try {
       final db = await database;
-      final convId = conversationId ??
-          getConversationId(msg, myNodeId: myNodeId, myDeviceName: myDeviceName);
+      final convId =
+          conversationId ??
+          getConversationId(
+            msg,
+            myNodeId: myNodeId,
+            myDeviceName: myDeviceName,
+          );
 
       final row = {
         colId: msg.id,
@@ -425,7 +442,7 @@ class ChatDatabaseHelper {
   }
 
   /// 🔄 อัปเดตสถานะการส่งข้อความ (เช่น เปลี่ยนเป็น 'DELIVERED' หรือ 'READ')
-  /// ป้องกันการลดระดับสถานะจาก 'READ' กลับไปเป็นสถานะก่อนหน้า
+  /// ป้องกันการลดระดับสถานะจาก 'READ' หรือ 'DELIVERED' กลับไปเป็นสถานะก่อนหน้า (เช่น 'MULE_CARRIED' / 'SENDING')
   Future<void> updateMessageStatus(String messageId, String status) async {
     try {
       final db = await database;
@@ -436,12 +453,19 @@ class ChatDatabaseHelper {
           where: '$colId = ?',
           whereArgs: [messageId],
         );
-      } else {
+      } else if (status == 'DELIVERED') {
         await db.update(
           tableMessages,
           {colStatus: status},
           where: '$colId = ? AND $colStatus != ?',
           whereArgs: [messageId, 'READ'],
+        );
+      } else {
+        await db.update(
+          tableMessages,
+          {colStatus: status},
+          where: '$colId = ? AND $colStatus != ? AND $colStatus != ?',
+          whereArgs: [messageId, 'READ', 'DELIVERED'],
         );
       }
     } catch (e) {
@@ -543,7 +567,9 @@ class ChatDatabaseHelper {
   }
 
   /// 🧹 ล้างข้อความสาธารณะที่เก่าเกิน maxAge (Default 24 ชั่วโมง) อัตโนมัติ ป้องกันข้อมูลค้างสะสม
-  Future<int> purgeExpiredPublicMessages({Duration maxAge = const Duration(hours: 24)}) async {
+  Future<int> purgeExpiredPublicMessages({
+    Duration maxAge = const Duration(hours: 24),
+  }) async {
     try {
       final db = await database;
       final cutoff = DateTime.now().subtract(maxAge).toIso8601String();
@@ -553,7 +579,9 @@ class ChatDatabaseHelper {
         whereArgs: ['PUBLIC', cutoff],
       );
       if (count > 0) {
-        debugPrint('[ChatDatabase] 🧹 Purged $count expired public messages (> ${maxAge.inHours}h).');
+        debugPrint(
+          '[ChatDatabase] 🧹 Purged $count expired public messages (> ${maxAge.inHours}h).',
+        );
       }
       return count;
     } catch (e) {
@@ -594,10 +622,14 @@ class ChatDatabaseHelper {
   }
 
   /// 🛡️ Auto-Purge: ควบคุมขนาดข้อความแชทส่วนตัวต่อห้อง ไม่ให้เกิน keepCount
-  Future<void> autoPurgeOldPrivateMessages(String conversationId, {int keepCount = 500}) async {
+  Future<void> autoPurgeOldPrivateMessages(
+    String conversationId, {
+    int keepCount = 500,
+  }) async {
     try {
       final db = await database;
-      await db.execute('''
+      await db.execute(
+        '''
         DELETE FROM $tableMessages
         WHERE $colConversationId = ?
           AND $colIsSOS = 0
@@ -607,7 +639,9 @@ class ChatDatabaseHelper {
             ORDER BY $colTimestamp DESC
             LIMIT $keepCount
           )
-      ''', [conversationId, conversationId]);
+      ''',
+        [conversationId, conversationId],
+      );
     } catch (e) {
       debugPrint('[SQLITE ERROR] autoPurgeOldPrivateMessages failed: $e');
     }
@@ -622,7 +656,9 @@ class ChatDatabaseHelper {
       recipientId: map[colRecipientId] as String?,
       recipientName: map[colRecipientName] as String?,
       content: map[colContent] as String,
-      timestamp: DateTime.tryParse(map[colTimestamp] as String? ?? '') ?? DateTime.now(),
+      timestamp:
+          DateTime.tryParse(map[colTimestamp] as String? ?? '') ??
+          DateTime.now(),
       latitude: (map[colLatitude] as num?)?.toDouble(),
       longitude: (map[colLongitude] as num?)?.toDouble(),
       isLocation: (map[colIsLocation] as int? ?? 0) == 1,
@@ -662,7 +698,9 @@ class ChatDatabaseHelper {
       await purgeExpiredPending();
 
       // 2. ตรวจสอบโควตารวมทั้งหมด (Global Cap: 200 ข้อความ) - ลบข้อความที่เก่าสุดออกถ้าเกิน (FIFO)
-      final totalCountResult = await db.rawQuery('SELECT COUNT(*) as cnt FROM $tablePending');
+      final totalCountResult = await db.rawQuery(
+        'SELECT COUNT(*) as cnt FROM $tablePending',
+      );
       final int totalCount = (totalCountResult.first['cnt'] as int? ?? 0);
       if (totalCount >= maxTotalPending) {
         final int toEvict = totalCount - maxTotalPending + 1;
@@ -674,7 +712,9 @@ class ChatDatabaseHelper {
             LIMIT $toEvict
           )
         ''');
-        debugPrint('[PendingQ] ⚠️ Global cap reached. Evicted $toEvict oldest pending message(s).');
+        debugPrint(
+          '[PendingQ] ⚠️ Global cap reached. Evicted $toEvict oldest pending message(s).',
+        );
       }
 
       // 3. ตรวจสอบโควตารายบุคคล (Per-Peer Cap: 30 ข้อความ) - ลบข้อความที่เก่าสุดของ Peer นี้ถ้าเกิน (FIFO)
@@ -685,7 +725,8 @@ class ChatDatabaseHelper {
       final int peerCount = (peerCountResult.first['cnt'] as int? ?? 0);
       if (peerCount >= maxPendingPerPeer) {
         final int toEvict = peerCount - maxPendingPerPeer + 1;
-        await db.execute('''
+        await db.execute(
+          '''
           DELETE FROM $tablePending 
           WHERE id IN (
             SELECT id FROM $tablePending 
@@ -693,30 +734,34 @@ class ChatDatabaseHelper {
             ORDER BY createdAt ASC 
             LIMIT $toEvict
           )
-        ''', [recipientNodeId]);
-        debugPrint('[PendingQ] ⚠️ Peer cap reached for $recipientNodeId. Evicted $toEvict oldest pending message(s).');
+        ''',
+          [recipientNodeId],
+        );
+        debugPrint(
+          '[PendingQ] ⚠️ Peer cap reached for $recipientNodeId. Evicted $toEvict oldest pending message(s).',
+        );
       }
 
       // 4. เพิ่มข้อความใหม่ลงในคิว
-      await db.insert(
-        tablePending,
-        {
-          'id': id,
-          'recipientNodeId': recipientNodeId,
-          'payload': payload,
-          'createdAt': now.toIso8601String(),
-          'expireAt': now.add(pendingTtl).toIso8601String(),
-        },
-        conflictAlgorithm: ConflictAlgorithm.replace,
+      await db.insert(tablePending, {
+        'id': id,
+        'recipientNodeId': recipientNodeId,
+        'payload': payload,
+        'createdAt': now.toIso8601String(),
+        'expireAt': now.add(pendingTtl).toIso8601String(),
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      debugPrint(
+        '[PendingQ] ✉️ Queued msg $id for $recipientNodeId (expires in 72h)',
       );
-      debugPrint('[PendingQ] ✉️ Queued msg $id for $recipientNodeId (expires in 72h)');
     } catch (e) {
       debugPrint('[PendingQ] insertPendingMessage error: $e');
     }
   }
 
   /// 📬 ดึง payload ทั้งหมดที่รอส่งให้ recipientNodeId
-  Future<List<Map<String, dynamic>>> getPendingFor(String recipientNodeId) async {
+  Future<List<Map<String, dynamic>>> getPendingFor(
+    String recipientNodeId,
+  ) async {
     try {
       final db = await database;
       final now = DateTime.now().toIso8601String();
@@ -746,7 +791,11 @@ class ChatDatabaseHelper {
   Future<void> deletePendingMessagesFor(String recipientNodeId) async {
     try {
       final db = await database;
-      await db.delete(tablePending, where: 'recipientNodeId = ?', whereArgs: [recipientNodeId]);
+      await db.delete(
+        tablePending,
+        where: 'recipientNodeId = ?',
+        whereArgs: [recipientNodeId],
+      );
     } catch (e) {
       debugPrint('[PendingQ] deletePendingMessagesFor error: $e');
     }
@@ -812,21 +861,19 @@ class ChatDatabaseHelper {
   Future<void> markPacketProcessed(String packetId) async {
     try {
       final db = await database;
-      await db.insert(
-        tableProcessedPackets,
-        {
-          'id': packetId,
-          'receivedAt': DateTime.now().millisecondsSinceEpoch,
-        },
-        conflictAlgorithm: ConflictAlgorithm.ignore,
-      );
+      await db.insert(tableProcessedPackets, {
+        'id': packetId,
+        'receivedAt': DateTime.now().millisecondsSinceEpoch,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
     } catch (e) {
       debugPrint('[SQLITE ERROR] markPacketProcessed failed: $e');
     }
   }
 
   /// 🧹 ล้างประวัติ Packet ID ที่อายุเกินกำหนด (เช่น เกิน 72 ชั่วโมง) เพื่อประหยัดพื้นที่
-  Future<void> purgeExpiredProcessedPackets({Duration maxAge = const Duration(hours: 72)}) async {
+  Future<void> purgeExpiredProcessedPackets({
+    Duration maxAge = const Duration(hours: 72),
+  }) async {
     try {
       final db = await database;
       final cutoff = DateTime.now().subtract(maxAge).millisecondsSinceEpoch;
@@ -836,7 +883,9 @@ class ChatDatabaseHelper {
         whereArgs: [cutoff],
       );
       if (count > 0) {
-        debugPrint('[Anti-Replay] 🧹 Purged $count expired packet IDs from database.');
+        debugPrint(
+          '[Anti-Replay] 🧹 Purged $count expired packet IDs from database.',
+        );
       }
     } catch (e) {
       debugPrint('[SQLITE ERROR] purgeExpiredProcessedPackets failed: $e');
@@ -856,7 +905,9 @@ class ChatDatabaseHelper {
         notice.toMap(),
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
-      debugPrint('[NoticeDB] 📌 Saved notice: ${notice.id} (${notice.content})');
+      debugPrint(
+        '[NoticeDB] 📌 Saved notice: ${notice.id} (${notice.content})',
+      );
     } catch (e) {
       debugPrint('[NoticeDB Error] insertNotice failed: $e');
     }
@@ -904,11 +955,7 @@ class ChatDatabaseHelper {
   Future<void> deleteNotice(String noticeId) async {
     try {
       final db = await database;
-      await db.delete(
-        tableNotices,
-        where: 'id = ?',
-        whereArgs: [noticeId],
-      );
+      await db.delete(tableNotices, where: 'id = ?', whereArgs: [noticeId]);
       debugPrint('[NoticeDB] 🗑️ Deleted notice $noticeId');
     } catch (e) {
       debugPrint('[NoticeDB Error] deleteNotice failed: $e');
@@ -926,7 +973,9 @@ class ChatDatabaseHelper {
   }) async {
     try {
       if (envelope.isExpired) {
-        debugPrint('[MuleDB] ⚠️ ซองจดหมายหมดอายุแล้ว ไม่รับฝาก: ${envelope.envelopeId}');
+        debugPrint(
+          '[MuleDB] ⚠️ ซองจดหมายหมดอายุแล้ว ไม่รับฝาก: ${envelope.envelopeId}',
+        );
         return false;
       }
 
@@ -934,7 +983,9 @@ class ChatDatabaseHelper {
 
       // ตรวจสอบว่าเคยรับหรือประมวลผลซองนี้ไปแล้วหรือไม่ (ป้องกันการรับซองที่ส่งถึงแล้ว)
       if (await isPacketProcessed(envelope.envelopeId)) {
-        debugPrint('[MuleDB] ℹ️ ซองจดหมาย ${envelope.envelopeId} เคยถูกส่งมอบหรือประมวลผลแล้ว');
+        debugPrint(
+          '[MuleDB] ℹ️ ซองจดหมาย ${envelope.envelopeId} เคยถูกส่งมอบหรือประมวลผลแล้ว',
+        );
         return false;
       }
 
@@ -969,7 +1020,9 @@ class ChatDatabaseHelper {
 
       // หากยังเต็มอยู่ และซองใหม่ไม่ใช่ SOS ฉุกเฉิน ให้ปฏิเสธการรับฝากเพื่อป้องกันเมมเต็ม
       if (currentCount >= maxStorageEnvelopes && !envelope.isUrgentSOS) {
-        debugPrint('[MuleDB] ❌ Quota เต็ม ($currentCount/$maxStorageEnvelopes) ปฏิเสธซองธรรมดา');
+        debugPrint(
+          '[MuleDB] ❌ Quota เต็ม ($currentCount/$maxStorageEnvelopes) ปฏิเสธซองธรรมดา',
+        );
         return false;
       }
 
@@ -978,7 +1031,9 @@ class ChatDatabaseHelper {
         envelope.toMap(),
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
-      debugPrint('[MuleDB] 🎒 รับฝากซองจดหมายสำเร็จ: ${envelope.envelopeId} -> ${envelope.recipientNodeId} (ฉุกเฉิน: ${envelope.isUrgentSOS})');
+      debugPrint(
+        '[MuleDB] 🎒 รับฝากซองจดหมายสำเร็จ: ${envelope.envelopeId} -> ${envelope.recipientNodeId} (ฉุกเฉิน: ${envelope.isUrgentSOS})',
+      );
       return true;
     } catch (e) {
       debugPrint('[MuleDB Error] insertMuleEnvelope failed: $e');
@@ -988,7 +1043,9 @@ class ChatDatabaseHelper {
 
   /// 🔍 ค้นหาซองจดหมายที่จ่าหน้าถึงโหนดผู้รับเป้าหมายโดยตรง (Exact Recipient Handover)
   /// หมายเหตุ: ซองที่ติดธง isUrgentSOS จะได้ลำดับความสำคัญสูงสุดทั้งใน Handover และใน getEnvelopesForRelay
-  Future<List<MuleEnvelope>> getEnvelopesForRecipient(String recipientNodeId) async {
+  Future<List<MuleEnvelope>> getEnvelopesForRecipient(
+    String recipientNodeId,
+  ) async {
     try {
       final db = await database;
       final now = DateTime.now().toIso8601String();
@@ -1020,7 +1077,8 @@ class ChatDatabaseHelper {
       // ไม่ส่งซองที่ส่งมาจาก peer นั้น หรือมีเป้าหมายคือ peer นั้น (เพราะ peer นั้นจะได้รับทาง Handover ปกติอยู่แล้ว)
       final maps = await db.query(
         tableMuleEnvelopes,
-        where: 'status = ? AND expiresAt > ? AND hopCarryCount < ? AND hopCarryCount < maxHops AND senderNodeId != ? AND recipientNodeId != ?',
+        where:
+            'status = ? AND expiresAt > ? AND hopCarryCount < ? AND hopCarryCount < maxHops AND senderNodeId != ? AND recipientNodeId != ?',
         whereArgs: ['CARRIED', now, maxHops, peerNodeId, peerNodeId],
         orderBy: 'isUrgentSOS DESC, createdAt ASC',
         limit: 20,
@@ -1034,7 +1092,9 @@ class ChatDatabaseHelper {
   }
 
   /// 📋 ดึงรายการซองจดหมายที่กำลังช่วยแบกอยู่ทั้งหมดในเครื่อง (รวมซองที่ส่งมอบสำเร็จแล้วเพื่อแสดงประวัติ)
-  Future<List<MuleEnvelope>> getAllCarriedEnvelopes({bool includeDelivered = true}) async {
+  Future<List<MuleEnvelope>> getAllCarriedEnvelopes({
+    bool includeDelivered = true,
+  }) async {
     try {
       final db = await database;
       final now = DateTime.now().toIso8601String();
@@ -1047,7 +1107,8 @@ class ChatDatabaseHelper {
         whereArgs: includeDelivered
             ? [now, 'CARRIED', 'DELIVERED']
             : ['CARRIED', now],
-        orderBy: 'CASE status WHEN "CARRIED" THEN 0 ELSE 1 END, isUrgentSOS DESC, createdAt DESC',
+        orderBy:
+            'CASE status WHEN "CARRIED" THEN 0 ELSE 1 END, isUrgentSOS DESC, createdAt DESC',
       );
 
       return maps.map(MuleEnvelope.fromMap).toList();
@@ -1083,7 +1144,9 @@ class ChatDatabaseHelper {
         whereArgs: [envelopeId],
       );
       if (count > 0) {
-        debugPrint('[MuleDB] 🗑️ ลบซองจดหมาย $envelopeId คืนพื้นที่ความจำแล้ว ($count รายการ)');
+        debugPrint(
+          '[MuleDB] 🗑️ ลบซองจดหมาย $envelopeId คืนพื้นที่ความจำแล้ว ($count รายการ)',
+        );
       }
       return count;
     } catch (e) {
@@ -1098,7 +1161,9 @@ class ChatDatabaseHelper {
       final db = await database;
       final now = DateTime.now();
       final nowIso = now.toIso8601String();
-      final deliveredCutoff = now.subtract(Duration(days: retentionDays)).toIso8601String();
+      final deliveredCutoff = now
+          .subtract(Duration(days: retentionDays))
+          .toIso8601String();
 
       final count = await db.delete(
         tableMuleEnvelopes,
@@ -1106,7 +1171,9 @@ class ChatDatabaseHelper {
         whereArgs: [nowIso, 'DELIVERED', deliveredCutoff],
       );
       if (count > 0) {
-        debugPrint('[MuleDB] 🧹 ล้างซองจดหมายหมดอายุ/ส่งแล้วเกิน $retentionDays วัน ($count รายการ)');
+        debugPrint(
+          '[MuleDB] 🧹 ล้างซองจดหมายหมดอายุ/ส่งแล้วเกิน $retentionDays วัน ($count รายการ)',
+        );
       }
       return count;
     } catch (e) {
@@ -1143,11 +1210,7 @@ class ChatDatabaseHelper {
       };
     } catch (e) {
       debugPrint('[MuleDB Error] getMuleStorageStats failed: $e');
-      return {
-        'count': 0,
-        'urgentCount': 0,
-        'totalSizeBytes': 0,
-      };
+      return {'count': 0, 'urgentCount': 0, 'totalSizeBytes': 0};
     }
   }
 
@@ -1159,14 +1222,10 @@ class ChatDatabaseHelper {
   Future<void> insertMuleReceipt(String envelopeId) async {
     try {
       final db = await database;
-      await db.insert(
-        tableMuleReceipts,
-        {
-          'envelopeId': envelopeId,
-          'createdAt': DateTime.now().toIso8601String(),
-        },
-        conflictAlgorithm: ConflictAlgorithm.ignore,
-      );
+      await db.insert(tableMuleReceipts, {
+        'envelopeId': envelopeId,
+        'createdAt': DateTime.now().toIso8601String(),
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
     } catch (e) {
       debugPrint('[MuleDB Error] insertMuleReceipt failed: $e');
     }
@@ -1176,7 +1235,9 @@ class ChatDatabaseHelper {
   Future<Set<String>> getActiveMuleReceipts({int retentionDays = 3}) async {
     try {
       final db = await database;
-      final cutoff = DateTime.now().subtract(Duration(days: retentionDays)).toIso8601String();
+      final cutoff = DateTime.now()
+          .subtract(Duration(days: retentionDays))
+          .toIso8601String();
       final receiptRows = await db.query(
         tableMuleReceipts,
         columns: ['envelopeId'],
@@ -1203,14 +1264,18 @@ class ChatDatabaseHelper {
   Future<int> purgeExpiredMuleReceipts({int retentionDays = 3}) async {
     try {
       final db = await database;
-      final cutoff = DateTime.now().subtract(Duration(days: retentionDays)).toIso8601String();
+      final cutoff = DateTime.now()
+          .subtract(Duration(days: retentionDays))
+          .toIso8601String();
       final count = await db.delete(
         tableMuleReceipts,
         where: 'createdAt <= ?',
         whereArgs: [cutoff],
       );
       if (count > 0) {
-        debugPrint('[MuleDB] 🧹 Purged $count expired mule delivery receipts (> ${retentionDays}d).');
+        debugPrint(
+          '[MuleDB] 🧹 Purged $count expired mule delivery receipts (> ${retentionDays}d).',
+        );
       }
       return count;
     } catch (e) {

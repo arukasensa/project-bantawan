@@ -160,6 +160,10 @@ out tags center qt 100;
       final response = await http
           .post(
             Uri.parse(url),
+            headers: const {
+              'User-Agent': 'BantawanSurvivalApp/1.0',
+              'Accept': 'application/json',
+            },
             body: {'data': query},
           )
           .timeout(Duration(seconds: timeoutSec));

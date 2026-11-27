@@ -24,8 +24,8 @@ keyAlias=key
 storeFile=key.jks
 ```
 
-### ขั้นตอนที่ 3: ปรับแก้โครงสร้าง Gradle การลงชื่อ (android/app/build.gradle)
-เปิดไฟล์ [android/app/build.gradle](file:///f:/flutter1/flutter1/android/app/build.gradle) และปรับโครงสร้างการลงชื่อ Release:
+### ขั้นตอนที่ 3: ปรับแก้โครงสร้าง Gradle การลงชื่อ (`android/app/build.gradle.kts`)
+เปิดไฟล์ [`android/app/build.gradle.kts`](../../android/app/build.gradle.kts) และปรับโครงสร้างการลงชื่อ Release:
 ```groovy
 def keystoreProperties = new Properties()
 def keystorePropertiesFile = rootProject.file('key.properties')
@@ -57,12 +57,12 @@ android {
 รันคำสั่งส่งออกแอปพลิเคชันในรูปแบบที่ต้องการ:
 *   **สำหรับแจกแจงไฟล์ตรงติดตั้งลงเครื่องทั่วไป (APK)**:
     ```bash
-    flutter build apk --release
+    flutter build apk --release --dart-define-from-file=config/secrets.json
     ```
-    *(ไฟล์ติดตั้งจะอยู่ที่ `build/app/outputs/flutter-apk/app-release.apk`)*
+    *(ไฟล์ติดตั้งจะอยู่ที่ `build/app/outputs/flutter-apk/app-release.apk` หรือสามารถสั่ง Build อัตโนมัติผ่าน GitHub Actions ได้ที่ [`.github/workflows/android_build.yml`](../../.github/workflows/android_build.yml))*
 *   **สำหรับอัปโหลดขึ้น Google Play Console (AAB)**:
     ```bash
-    flutter build appbundle --release
+    flutter build appbundle --release --dart-define-from-file=config/secrets.json
     ```
     *(ไฟล์ติดตั้งจะอยู่ที่ `build/app/outputs/bundle/release/app-release.aab`)*
 
@@ -93,7 +93,7 @@ flutter build ipa --release
 ### ลำดับขั้นการทำงาน:
 1.  ดาวน์โหลดภาพแผ่นแผนที่ (Tile png/webp) ของเมืองเป้าหมาย เช่น หาดใหญ่ หรือเชียงใหม่ ระดับความซูม 13 ถึง 15 (โครงสร้างโฟลเดอร์ย่อย: `{zoom}/{x}/{y}.png`)
 2.  นำโฟลเดอร์ทั้งหมดไปจัดวางไว้ที่พาร์ท `assets/map_tiles/`
-3.  ลงทะเบียนการเข้าถึงโฟลเดอร์ใน [pubspec.yaml](file:///f:/flutter1/flutter1/pubspec.yaml):
+3.  ลงทะเบียนการเข้าถึงโฟลเดอร์ใน [`pubspec.yaml`](../../pubspec.yaml):
     ```yaml
     flutter:
       assets:

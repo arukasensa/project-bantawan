@@ -128,26 +128,42 @@ class _SosScreenState extends State<SosScreen>
     }
 
     try {
-      Position? position = await Geolocator.getLastKnownPosition();
-      position ??= await Geolocator.getCurrentPosition(
-        locationSettings: AndroidSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: const Duration(seconds: 30),
-          forceLocationManager: true,
-        ),
-      );
-      String mapLink =
-          "https://maps.google.com/?q=${position.latitude},${position.longitude}";
+      // พยายามดึงพิกัด GPS ล่าสุด (หาก GPS ปิดหรืออยู่ในอาคาร ยังต้องเปิด SMS ขอความช่วยเหลือได้เสมอ)
+      Position? position;
+      try {
+        position = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 10),
+          ),
+        );
+      } catch (_) {
+        try {
+          position = await Geolocator.getLastKnownPosition();
+        } catch (_) {}
+      }
 
       if (!mounted) return;
-      String message = context.isThai
-          ? "ช่วยด้วย! ฉันต้องการความช่วยเหลือด่วน\nพิกัด: $mapLink"
-          : "HELP! I need emergency assistance\nCoordinates: $mapLink";
+      final String message;
+      if (position != null) {
+        final mapLink =
+            "https://maps.google.com/?q=${position.latitude},${position.longitude}";
+        message = context.isThai
+            ? "ช่วยด้วย! ฉันต้องการความช่วยเหลือด่วน\nพิกัด: $mapLink"
+            : "HELP! I need emergency assistance\nCoordinates: $mapLink";
+      } else {
+        message = context.isThai
+            ? "ช่วยด้วย! ฉันต้องการความช่วยเหลือด่วน\nพิกัด: ไม่สามารถดึงสัญญาณ GPS ได้"
+            : "HELP! I need emergency assistance\nCoordinates: Unavailable (GPS offline)";
+      }
 
       String separator = Theme.of(context).platform == TargetPlatform.iOS
           ? ';'
           : ',';
-      String recipients = contacts.map((c) => c['phone']).join(separator);
+      String recipients = contacts
+          .map((c) => c['phone']?.trim() ?? '')
+          .where((p) => p.isNotEmpty)
+          .join(separator);
 
       final Uri smsLaunchUri = Uri(
         scheme: 'sms',

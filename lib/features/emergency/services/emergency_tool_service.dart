@@ -109,8 +109,8 @@ class EmergencyToolService extends ChangeNotifier {
         }
       });
     } else {
-      // 3. ดับไฟทันทีเมื่อปิดโหมด
-      await TorchLight.disableTorch();
+      // 3. ดับไฟทันทีเมื่อปิดโหมด (ป้องกัน exception บนเครื่องที่ไม่มีแฟลช)
+      await _safeDisableTorch();
     }
     notifyListeners();
   }
@@ -157,7 +157,7 @@ class EmergencyToolService extends ChangeNotifier {
 
       runPattern(); // เริ่มวนสัญญาณ SOS
     } else {
-      await TorchLight.disableTorch(); // ดับไฟเมื่อปิดโหมด
+      await _safeDisableTorch(); // ดับไฟเมื่อปิดโหมดอย่างปลอดภัย
     }
     notifyListeners();
   }
@@ -194,7 +194,16 @@ class EmergencyToolService extends ChangeNotifier {
   void _cleanupFlashlight() {
     _flashlightTimer?.cancel(); // หยุด Timer
     _flashlightTimer = null;
-    TorchLight.disableTorch(); // ดับไฟฉายอย่างปลอดภัย
+    _safeDisableTorch(); // ดับไฟฉายอย่างปลอดภัย (กัน unhandled exception หากอุปกรณ์ไม่มีแฟลช)
+  }
+
+  /// 📌 ดับไฟฉายอย่างปลอดภัยพร้อมดักจับข้อผิดพลาดกรณีอุปกรณ์ไม่มีแฟลชหรือกล้องถูกใช้งานอยู่
+  Future<void> _safeDisableTorch() async {
+    try {
+      await TorchLight.disableTorch();
+    } catch (e) {
+      debugPrint("Safe Disable Torch ignored: $e");
+    }
   }
 
   /// 📌 คืนทรัพยากรทั้งหมดเมื่อ Widget ถูกทำลาย (Lifecycle Disposal)

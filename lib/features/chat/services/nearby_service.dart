@@ -1730,6 +1730,7 @@ class NearbyService extends ChangeNotifier {
     _pendingPeerNames.clear();
     _failedConnectionCooldowns.clear();
     _endpointLastActivity.clear();
+    _reversePathTable.clear();
     _relayedMuleEnvelopesToPeer.clear();
     _sentMuleReceiptsToPeer.clear();
     _lastMuleDeliverAttempt.clear();
@@ -1942,38 +1943,42 @@ class NearbyService extends ChangeNotifier {
             // 📬 2. ACK Packet Interception Logic (การจัดการแพ็กเก็ตใบตอบรับสถานะ)
             // ------------------------------------------------------------------
             if (msg.isAck && msg.ackMessageId != null) {
+              final bool isAckForMe =
+                  msg.recipientId == nodeId || msg.recipientId == deviceName;
               debugPrint(
-                '[ACK RECEIVED] Message ${msg.ackMessageId} status -> ${msg.ackType} via $deviceName',
+                '[ACK RECEIVED] Message ${msg.ackMessageId} status -> ${msg.ackType} via $deviceName (forMe: $isAckForMe)',
               );
 
-              // 🛰️ ตรวจสอบว่าเป็นการตอบรับการทดสอบเส้นทาง (Trace Route Probe ACK) หรือไม่
-              if (msg.ackType == 'TRACE_ACK') {
+              // 🛰️ ตรวจสอบว่าเป็นการตอบรับการทดสอบเส้นทาง (Trace Route Probe ACK) ที่ส่งถึงเราโดยตรงหรือไม่
+              if (isAckForMe && msg.ackType == 'TRACE_ACK') {
                 lastTraceAckResult = '🛰️ ยืนยันเส้นทางสำเร็จ! ได้รับการตอบกลับจาก ${msg.senderName} (${msg.senderId})';
                 notifyListeners();
               }
 
               // ค้นหาข้อความต้นทางในรายการ แล้วอัปเดตสถานะเป็น 'DELIVERED' หรือ 'READ'
-              final targetIndex = messages.indexWhere(
-                (m) => m.id == msg.ackMessageId,
-              );
-              final newStatus = msg.ackType == 'READ' ? 'READ' : 'DELIVERED';
-              if (targetIndex != -1) {
-                final old = messages[targetIndex];
-                if (old.status != 'READ') {
-                  messages[targetIndex] = old.copyWith(status: newStatus);
-                  ChatDatabaseHelper.instance.updateMessageStatus(old.id, newStatus);
-                  notifyListeners(); // แจ้งเตือน UI ให้เปลี่ยนไอคอนติ๊กถูก
-                }
-              } else if (msg.ackType != 'TRACE_ACK') {
-                // อัปเดตใน SQLite ด้วย กรณีข้อความเก่าไม่ได้อยู่ใน RAM ขณะนี้
-                ChatDatabaseHelper.instance.updateMessageStatus(
-                  msg.ackMessageId!,
-                  newStatus,
+              if (isAckForMe) {
+                final targetIndex = messages.indexWhere(
+                  (m) => m.id == msg.ackMessageId,
                 );
+                final newStatus = msg.ackType == 'READ' ? 'READ' : 'DELIVERED';
+                if (targetIndex != -1) {
+                  final old = messages[targetIndex];
+                  if (old.status != 'READ') {
+                    messages[targetIndex] = old.copyWith(status: newStatus);
+                    ChatDatabaseHelper.instance.updateMessageStatus(old.id, newStatus);
+                    notifyListeners(); // แจ้งเตือน UI ให้เปลี่ยนไอคอนติ๊กถูก
+                  }
+                } else if (msg.ackType != 'TRACE_ACK') {
+                  // อัปเดตใน SQLite ด้วย กรณีข้อความเก่าไม่ได้อยู่ใน RAM ขณะนี้
+                  ChatDatabaseHelper.instance.updateMessageStatus(
+                    msg.ackMessageId!,
+                    newStatus,
+                  );
+                }
               }
 
-              // Multi-hop Reverse Path ACK Routing: ส่งต่อแพ็กเก็ต ACK ย้อนกลับแบบ Unicast Direct
-              if (msg.ttl > 1) {
+              // Multi-hop Reverse Path ACK Routing: ส่งต่อแพ็กเก็ต ACK ย้อนกลับแบบ Unicast Direct (เฉพาะเมื่อยังไม่ใช่ปลายทาง)
+              if (!isAckForMe && msg.ttl > 1) {
                 final relayedAck = msg.copyWith(
                   ttl: msg.ttl - 1,
                   isRelayed: true,
@@ -3222,22 +3227,27 @@ class NearbyService extends ChangeNotifier {
 
   /// 🎒 ตรวจสอบและส่งมอบซองจดหมายคนเดินสาร (Data Mule Auto-Handover & Opportunistic Relay)
   /// 
-  /// 1. ส่งใบเสร็จ Delivery Receipts ให้โหนดที่เชื่อมต่อ (แจ้งผู้ส่งต้นทาง)
-  /// 2. ส่งมอบซองจดหมายที่จ่าหน้าถึงผู้รับนี้ (Direct Handover)
-  /// 3. ส่งต่อซองจดหมายให้คนเดินสารคนอื่นช่วยแบกต่อ (Courier-to-Courier Opportunistic Relay)
+  /// 1. ส่งใบเสร็จ Delivery Receipts ให้โหนดที่เชื่อมต่อตรง (แจ้งผู้ส่งต้นทางและฉีดวัคซีนโหนดเพื่อนบ้าน)
+  /// 2. ส่งมอบซองจดหมายที่จ่าหน้าถึงผู้รับนี้ (รองรับทั้ง Direct Handover และ Multi-Hop Delivery 1–5 ทอด)
+  /// 3. ส่งต่อซองจดหมายให้คนเดินสารที่เชื่อมต่อตรงช่วยแบกต่อ (Courier-to-Courier Opportunistic Relay)
   Future<void> _deliverMuleEnvelopes(String connectedEndpointId, String peerNodeId) async {
-    // 1. ส่งมอบใบเสร็จ Delivery Receipts ที่ค้างอยู่ในเครื่องให้โหนดที่เชื่อมต่อ (เฉพาะรายการที่ยังไม่เคยส่งให้โหนดนี้)
-    for (final envId in _deliveredMuleReceipts.toList()) {
-      if (!shouldSendMuleReceiptToPeer(peerNodeId, envId)) continue;
-      final receiptPacket = {
-        'isMuleEnvelope': true,
-        'muleAction': 'DELIVERY_RECEIPT',
-        'envelopeId': envId,
-      };
-      try {
-        await Nearby().sendBytesPayload(connectedEndpointId, utf8.encode(jsonEncode(receiptPacket)));
-        recordMuleReceiptSentToPeer(peerNodeId, envId);
-      } catch (_) {}
+    final bool isDirectPeer =
+        discoveredMeshPeers[peerNodeId]?.directEndpoint == connectedEndpointId;
+
+    // 1. ส่งมอบใบเสร็จ Delivery Receipts ที่ค้างอยู่ในเครื่องให้โหนดที่เชื่อมต่อตรง (เฉพาะรายการที่ยังไม่เคยส่งให้โหนดนี้)
+    if (isDirectPeer) {
+      for (final envId in _deliveredMuleReceipts.toList()) {
+        if (!shouldSendMuleReceiptToPeer(peerNodeId, envId)) continue;
+        final receiptPacket = {
+          'isMuleEnvelope': true,
+          'muleAction': 'DELIVERY_RECEIPT',
+          'envelopeId': envId,
+        };
+        try {
+          await Nearby().sendBytesPayload(connectedEndpointId, utf8.encode(jsonEncode(receiptPacket)));
+          recordMuleReceiptSentToPeer(peerNodeId, envId);
+        } catch (_) {}
+      }
     }
 
     // 2. ส่งมอบซองจดหมายที่จ่าหน้าถึงผู้รับนี้ (มี Retry Cooldown 15s ป้องกันยิงถี่ทุก 6 วิระหว่างรอ DELIVER_ACK)
@@ -3253,6 +3263,7 @@ class NearbyService extends ChangeNotifier {
         final packet = {
           'isMuleEnvelope': true,
           'muleAction': 'DELIVER',
+          'deliverTtl': 5,
           'envelope': env.toJson(),
         };
         try {
@@ -3266,8 +3277,8 @@ class NearbyService extends ChangeNotifier {
       }
     }
 
-    // 3. 🔄 ส่งต่อซองจดหมายให้คนเดินสารคนอื่นช่วยแบกต่อ (ส่งซองละ 1 ครั้งต่อโหนดในเซสชัน เพื่อป้องกัน Bandwidth Storm)
-    if (isDataMuleEnabled) {
+    // 3. 🔄 ส่งต่อซองจดหมายให้คนเดินสารที่เชื่อมต่อตรงช่วยแบกต่อ (ส่งซองละ 1 ครั้งต่อโหนดในเซสชัน เพื่อป้องกัน Bandwidth Storm)
+    if (isDirectPeer && isDataMuleEnabled) {
       final relayEnvelopes = await ChatDatabaseHelper.instance.getEnvelopesForRelay(
         peerNodeId: peerNodeId,
         maxHops: 5, // จำกัดไม่เกิน 5 ทอดในการ relay ข้ามคนเดินสาร
@@ -3389,6 +3400,22 @@ class NearbyService extends ChangeNotifier {
       final envMap = json['envelope'] as Map<String, dynamic>?;
       if (envMap == null) return;
       final envelope = MuleEnvelope.fromJson(envMap);
+      if (envelope.isExpired) {
+        debugPrint('[Data Mule] ⏱️ Dropped expired DISPATCH envelope ${envelope.envelopeId}');
+        return;
+      }
+      // 💉 หากโหนดนี้มีใบเสร็จยืนยันแล้วว่าซองถูกส่งถึงมือผู้รับ ให้ส่ง DELIVERY_RECEIPT ตอบกลับทันที
+      if (_deliveredMuleReceipts.contains(envelope.envelopeId)) {
+        final receiptPacket = {
+          'isMuleEnvelope': true,
+          'muleAction': 'DELIVERY_RECEIPT',
+          'envelopeId': envelope.envelopeId,
+        };
+        try {
+          await Nearby().sendBytesPayload(fromEndpointId, utf8.encode(jsonEncode(receiptPacket)));
+        } catch (_) {}
+        return;
+      }
       final inserted = await ChatDatabaseHelper.instance.insertMuleEnvelope(envelope);
       if (inserted) {
         await loadCarriedEnvelopes();
@@ -3410,7 +3437,9 @@ class NearbyService extends ChangeNotifier {
       if (envId != null) {
         debugPrint('[Data Mule] ✅ Carrier acknowledged envelope $envId');
         final idx = messages.indexWhere((m) => m.id == envId);
-        if (idx != -1) {
+        if (idx != -1 &&
+            messages[idx].status != 'DELIVERED' &&
+            messages[idx].status != 'READ') {
           messages[idx] = messages[idx].copyWith(status: 'MULE_CARRIED');
           ChatDatabaseHelper.instance.updateMessageStatus(envId, 'MULE_CARRIED');
           notifyListeners();
@@ -3438,6 +3467,24 @@ class NearbyService extends ChangeNotifier {
       if (envMap == null) return;
       final envelope = MuleEnvelope.fromJson(envMap);
 
+      if (envelope.isExpired) {
+        debugPrint('[Data Mule] ⏱️ Dropped expired MULE_RELAY envelope ${envelope.envelopeId}');
+        return;
+      }
+
+      // 💉 หากรู้แล้วว่าซองนี้ส่งถึงปลายทางแล้ว ให้ฉีดวัคซีน DELIVERY_RECEIPT กลับไปยังคนส่งสารทันที
+      if (_deliveredMuleReceipts.contains(envelope.envelopeId)) {
+        final receiptPacket = {
+          'isMuleEnvelope': true,
+          'muleAction': 'DELIVERY_RECEIPT',
+          'envelopeId': envelope.envelopeId,
+        };
+        try {
+          await Nearby().sendBytesPayload(fromEndpointId, utf8.encode(jsonEncode(receiptPacket)));
+        } catch (_) {}
+        return;
+      }
+
       // ถ้าตัวเราคือผู้รับเป้าหมาย ให้ส่งมอบข้อความเข้าแชทโดยตรงทันที
       if (envelope.recipientNodeId == nodeId) {
         debugPrint('[Data Mule] 🎯 Relayed envelope addressed to ME! Processing as delivered.');
@@ -3445,8 +3492,8 @@ class NearbyService extends ChangeNotifier {
         return;
       }
 
-      // ถ้าตัวเราคือผู้ส่งเดิม ไม่ต้องรับกลับมา
-      if (envelope.senderNodeId == nodeId) return;
+      // ถ้าตัวเราคือผู้ส่งเดิม หรือจำนวนทอดเกินขีดจำกัด ไม่ต้องรับต่อ
+      if (envelope.senderNodeId == nodeId || envelope.hopCarryCount > envelope.maxHops) return;
 
       // ช่วยรับฝากซองเพื่อแบกต่อ
       final inserted = await ChatDatabaseHelper.instance.insertMuleEnvelope(envelope);
@@ -3479,7 +3526,46 @@ class NearbyService extends ChangeNotifier {
       if (envMap == null) return;
       final envelope = MuleEnvelope.fromJson(envMap);
 
+      if (envelope.isExpired) {
+        debugPrint('[Data Mule] ⏱️ Dropped expired DELIVER envelope ${envelope.envelopeId}');
+        return;
+      }
+
       if (envelope.recipientNodeId != nodeId) {
+        // 🌉 Multi-Hop Data Mule Delivery: หากปลายทางเชื่อมอยู่ผ่านโหนดเรา (1–5 ทอด) ให้ส่งต่อ DELIVER ไปยัง nextHop
+        final deliverTtl = min((json['deliverTtl'] as int?) ?? 5, 5);
+        if (deliverTtl > 1) {
+          final targetPeer = discoveredMeshPeers[envelope.recipientNodeId];
+          final directEp = targetPeer?.directEndpoint;
+          final nextHop = (directEp != null &&
+                  connectedDevices.containsKey(directEp) &&
+                  directEp != fromEndpointId)
+              ? directEp
+              : _reversePathTable[envelope.recipientNodeId];
+
+          if (nextHop != null &&
+              nextHop != fromEndpointId &&
+              connectedDevices.containsKey(nextHop)) {
+            final forwardedPacket = {
+              'isMuleEnvelope': true,
+              'muleAction': 'DELIVER',
+              'deliverTtl': deliverTtl - 1,
+              'envelope': envMap,
+            };
+            try {
+              await Nearby().sendBytesPayload(
+                nextHop,
+                utf8.encode(jsonEncode(forwardedPacket)),
+              );
+              debugPrint(
+                '[Data Mule Bridge] 🌉 Forwarded DELIVER ${envelope.envelopeId} -> ${envelope.recipientNodeId} via $nextHop (ttl: ${deliverTtl - 1})',
+              );
+            } catch (e) {
+              debugPrint('[Data Mule Bridge] ⚠️ Failed forwarding DELIVER to $nextHop: $e');
+            }
+            return;
+          }
+        }
         debugPrint('[Data Mule] ⚠️ Delivered envelope not intended for this node (${envelope.recipientNodeId} != $nodeId)');
         return;
       }
@@ -4399,15 +4485,17 @@ class NearbyService extends ChangeNotifier {
         _showNoticeAlert(notice.authorName, notice.content);
       }
 
-      // 5. ส่งต่อแบบ Epidemic Gossip Relay ข้ามโหนดไปรอบตัว (Multi-hop Notice Forwarding)
-      final relayedNotice = notice.copyWith(hopCount: notice.hopCount + 1);
-      final relayBytes = utf8.encode(jsonEncode(relayedNotice.toJson()));
+      // 5. ส่งต่อแบบ Epidemic Gossip Relay ข้ามโหนดไปรอบตัว (จำกัดไม่เกิน 5 ทอดตามนโยบาย Mesh)
+      if (notice.hopCount < 5) {
+        final relayedNotice = notice.copyWith(hopCount: notice.hopCount + 1);
+        final relayBytes = utf8.encode(jsonEncode(relayedNotice.toJson()));
 
-      for (var otherEndpointId in connectedDevices.keys.toList()) {
-        if (otherEndpointId != fromEndpointId) {
-          try {
-            await Nearby().sendBytesPayload(otherEndpointId, relayBytes);
-          } catch (_) {}
+        for (var otherEndpointId in connectedDevices.keys.toList()) {
+          if (otherEndpointId != fromEndpointId) {
+            try {
+              await Nearby().sendBytesPayload(otherEndpointId, relayBytes);
+            } catch (_) {}
+          }
         }
       }
       debugPrint('[Notice Mesh] 📢 Received and gossiped notice from ${notice.authorName}: ${notice.content}');

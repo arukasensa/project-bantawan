@@ -18,10 +18,10 @@
 
 ## 2. ขั้นตอนการติดตั้งและตั้งค่าโปรเจกต์ (Project Setup)
 
-เปิดโปรแกรม Terminal หรือ PowerShell ในที่ตั้งโฟลเดอร์หลักของโปรเจกต์ (`f:/flutter1/flutter1/`) จากนั้นรันคำสั่งตามลำดับดังนี้:
+เปิดโปรแกรม Terminal หรือ PowerShell ในโฟลเดอร์หลักของโปรเจกต์ (`project-bantawan-main/`) จากนั้นรันคำสั่งตามลำดับดังนี้:
 
 ### ขั้นที่ 1: ดึงไลบรารีและ Dependencies ทั้งหมด
-รันคำสั่งดาวน์โหลดแพ็คเกจที่กำหนดไว้ใน [pubspec.yaml](file:///f:/flutter1/flutter1/pubspec.yaml):
+รันคำสั่งดาวน์โหลดแพ็คเกจที่กำหนดไว้ใน [`pubspec.yaml`](../../pubspec.yaml):
 ```bash
 flutter pub get
 ```

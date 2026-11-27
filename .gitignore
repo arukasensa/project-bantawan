@@ -59,5 +59,10 @@ check_*.dart
 # Build analysis output
 analysis_output.txt
 
-# API keys / secrets (??? --dart-define-from-file=config/secrets.json)
+# API keys / secrets (use --dart-define-from-file=config/secrets.json)
 config/secrets.json
+
+# Android Release Signing Secrets
+android/key.properties
+android/app/*.jks
+android/app/*.keystore
