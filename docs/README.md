@@ -11,7 +11,7 @@
 |---|---|---|
 | **System Architecture** | สถาปัตยกรรมภาพรวม Clean Feature-First Architecture, State Flow, Layer Responsibilities | [SYSTEM_ARCHITECTURE.md](architecture/SYSTEM_ARCHITECTURE.md) |
 | **Mesh Routing Protocol** | เจาะลึกวิทยุสื่อสาร P2P Mesh, Multi-hop Flooding Relay, Dynamic Hop Count, Data Mule | [MESH_ROUTING.md](architecture/MESH_ROUTING.md) |
-| **Offline-First Design** | กลยุทธ์การทำงานออฟไลน์, Slippy Map Tiling Scheme, SQLite V6 Persistence | [OFFLINE_DESIGN.md](architecture/OFFLINE_DESIGN.md) |
+| **Offline-First Design** | กลยุทธ์การทำงานออฟไลน์, Slippy Map Tiling Scheme, SQLite V9 Persistence | [OFFLINE_DESIGN.md](architecture/OFFLINE_DESIGN.md) |
 
 ---
 
@@ -31,9 +31,10 @@
 
 ---
 
-### 🛠️ 4. คู่มือการติดตั้งและขึ้นระบบ (Developer Guides)
+### 🛠️ 4. คู่มือการใช้งาน การติดตั้ง และขึ้นระบบ (User & Developer Guides)
 | เอกสาร | รายละเอียดและขอบเขต | ลิงก์เข้าชม |
 |---|---|---|
+| **System User Manual** | คู่มือการใช้งานระบบฉบับสมบูรณ์ (HTML พร้อม Export PDF A4, Markdown และเช็กลิสต์ภาพหน้าจอ) | [index.html](user_manual/index.html) \| [USER_MANUAL.md](user_manual/USER_MANUAL.md) |
 | **Installation Guide** | ขั้นตอนติดตั้ง Environment, Flutter SDK, และการรันแอปพลิเคชัน | [INSTALL.md](guides/INSTALL.md) |
 | **Deployment Guide** | ขั้นตอนการคอมไพล์ APK / Android App Bundle และการตั้งค่าขึ้นสโตร์ | [DEPLOYMENT.md](guides/DEPLOYMENT.md) |
 | **Troubleshooting Guide**| วิธีแก้ไขปัญหาพบบ่อย (บลูทูธไม่เจอ, RAM ไม่พอ, สิทธิ์ Android/iOS) | [TROUBLESHOOTING.md](guides/TROUBLESHOOTING.md) |

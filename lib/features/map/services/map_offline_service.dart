@@ -87,17 +87,25 @@ class MapOfflineService extends ChangeNotifier {
 
       int totalTiles = tilesToDownload.length;
       int downloaded = 0;
+      int failedTiles = 0;
 
-      // 2. ทยอยดาวน์โหลดและเซฟไฟล์ PNG ลงในเครื่อง
+      // 2. ทยอยดาวน์โหลดและเซฟไฟล์ PNG ลงในเครื่องแบบ Atomic (โหลดลง .tmp ก่อนป้องกันไฟล์ 0-byte ค้าง)
       for (var tile in tilesToDownload) {
         if (!_isDownloading) break;
 
         final tilePath = '$path/${tile.z}/${tile.x}/${tile.y}.png';
         final file = File(tilePath);
+        final hasValidLocalTile = await file.exists() && await file.length() > 0;
 
-        // หากยังไม่มีไฟล์รูปภาพนี้ในเครื่อง ให้ทำการดาวน์โหลดจาก OpenStreetMap Server
-        if (!await file.exists()) {
-          await file.create(recursive: true);
+        // หากยังไม่มีไฟล์รูปภาพที่สมบูรณ์ในเครื่อง ให้ทำการดาวน์โหลดจาก OpenStreetMap Server
+        if (!hasValidLocalTile) {
+          if (await file.exists()) {
+            try {
+              await file.delete();
+            } catch (_) {}
+          }
+          await file.parent.create(recursive: true);
+          final tempFile = File('$tilePath.tmp');
           final url = 'https://tile.openstreetmap.org/${tile.z}/${tile.x}/${tile.y}.png';
 
           bool success = false;
@@ -106,28 +114,50 @@ class MapOfflineService extends ChangeNotifier {
             try {
               await _dio.download(
                 url,
-                tilePath,
+                tempFile.path,
                 options: Options(
                   headers: {'User-Agent': 'Bantawan Survival App'},
                   sendTimeout: const Duration(seconds: 5),
                   receiveTimeout: const Duration(seconds: 5),
                 ),
               );
-              success = true;
+              if (await tempFile.exists() && await tempFile.length() > 0) {
+                await tempFile.rename(tilePath);
+                success = true;
+              } else {
+                retries++;
+                if (await tempFile.exists()) {
+                  await tempFile.delete();
+                }
+              }
             } catch (e) {
               retries++;
+              if (await tempFile.exists()) {
+                try {
+                  await tempFile.delete();
+                } catch (_) {}
+              }
               await Future.delayed(Duration(milliseconds: 500 * retries));
             }
+          }
+          if (!success && _isDownloading) {
+            failedTiles++;
           }
         }
 
         downloaded++;
-        _progress = downloaded / totalTiles;
+        _progress = totalTiles > 0 ? downloaded / totalTiles : 1.0;
         _status = 'กำลังโหลดแผ่นแผนที่ ($downloaded/$totalTiles)...';
         notifyListeners();
       }
 
-      _status = 'ดาวน์โหลดแผนที่ออฟไลน์สำเร็จ!';
+      if (!_isDownloading) {
+        _status = 'ยกเลิกการดาวน์โหลดแล้ว';
+      } else if (failedTiles > 0) {
+        _status = 'ดาวน์โหลดเสร็จสิ้น (สำเร็จ ${totalTiles - failedTiles}/$totalTiles แผ่น)';
+      } else {
+        _status = 'ดาวน์โหลดแผนที่ออฟไลน์สำเร็จ!';
+      }
     } catch (e) {
       _status = 'เกิดข้อผิดพลาดในการดาวน์โหลด: $e';
     } finally {
@@ -188,7 +218,7 @@ class OfflineFallbackTileProvider extends TileProvider {
     final localFile = File(
       '$localTilesPath/${coordinates.z}/${coordinates.x}/${coordinates.y}.png',
     );
-    if (localFile.existsSync()) {
+    if (localFile.existsSync() && localFile.lengthSync() > 0) {
       return FileImage(localFile);
     }
     final url = getTileUrl(coordinates, options);

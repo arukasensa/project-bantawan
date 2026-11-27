@@ -2,6 +2,30 @@
 
 เอกสารบันทึกประวัติการเปลี่ยนแปลงและการอัปเดตระบบของโครงการ **BANTAWAN**
 
+## [1.10.0] - 2026-11-25
+
+### 🔐 Cryptography, XEdDSA Signatures & Security Hardening
+- **RFC 7748 Curve25519 Conformance (`CryptoMeshService.x25519`)**: แก้ไขสูตร Montgomery Ladder (`aaVal + a24 * eVal` สำหรับ `a24 = 121665`) และมาสก์ bit 255 ของ `uBytes[31]` ตามมาตรฐาน RFC 7748 §5 พร้อมระบบ Auto-sync `x25519_public_key` ตอนเปิดแอป
+- **Asymmetric XEdDSA Digital Signatures (`DATA_SIG_V3`)**: ยกเครื่อง `signData()` และ `verifyDataSignature()` จากเดิมที่ใช้ Key คนละชุด ให้เป็นลายเซ็นดิจิทัลแบบ Asymmetric บน Edwards25519 (Signal XEdDSA) ที่ตรวจสอบได้ด้วย Public Key ของผู้ส่งเพียงอย่างเดียว ทำให้การแชร์ข้อมูลการแพทย์ฉุกเฉิน (ICE Profile) ผ่าน `PEER_ANNOUNCE` และซองจดหมาย Data Mule ตรวจสอบลายเซ็นได้จริง 100%
+- **Pre-Auth Nonce Poisoning Guard & Constant-Time MAC**: ย้าย `_usedNonces.add()` ไปบันทึกหลังตรวจ HMAC-SHA256 ผ่านแล้วใน E2EE V4/V5 และเปลี่ยนการเทียบ MAC เป็น Constant-Time (`_constantTimeEquals`)
+- **Secrets Hygiene (`AppSecrets`)**: ถอด `_defaultLongdoKey` ที่ฝังในโค้ดออก เปลี่ยนให้รับคีย์จาก `--dart-define-from-file=config/secrets.json` อย่างเดียวตามคู่มือ `API_KEYS_SETUP.md`
+
+### 💬 Offline Chat Persistence, Multi-Hop Routing & Data Mule Reliability
+- **Private Chat SQLite Hydration (`ChatDatabaseHelper` & `NearbyService`)**: เพิ่ม `getRecentMessages()` โหลดทั้งแชทสาธารณะและแชทส่วนตัวล่าสุดตอนเปิดแอป, เพิ่ม `loadPrivateConversationHistory()` ตอนเปิดห้องแชทส่วนตัว, ล้างข้อความหมดอายุก่อนโหลด และซิงก์สถานะ `ACK`/`DELIVERY_RECEIPT` ลง SQLite โดยไม่ลดระดับสถานะจาก `READ`
+- **Offline Fallback & Data Mule Trigger Fix**: เพิ่ม `shouldQueuePrivateMessageOffline()` และ `forceQueueOffline` ใน `sendPrivateMessage()` พร้อมปรับเงื่อนไขใน `NearbyChatScreen` ให้เข้าคิว `PENDING` และเปิดหน้าต่างเลือกฝากคนเดินสารครบทุกกรณีที่เป้าหมายออฟไลน์หรือหมดเวลา
+- **5-Hop Route Poisoning & `MeshPeer.copyWith`**: เพิ่ม `clearDirectEndpoint` ใน `MeshPeer.copyWith()`, มาร์กโหนดปลายทางหลังสะพานที่หลุดพร้อมกัน และส่งต่อ `PEER_UNREACHABLE` ข้ามได้สูงสุด 5 ทอดโดยไม่ทำลายสายต่อตรงหรือเส้นทางสำรอง
+- **Data Mule Anti-Storm & SQLite V9 (`mule_receipts`)**:
+  - เพิ่มแคชกันส่งซ้ำรายโหนด (`_relayedMuleEnvelopesToPeer`, `_sentMuleReceiptsToPeer`) และ cooldown 15 วินาทีสำหรับ `DELIVER` หยุดการยิงแพ็กเก็ตซ้ำทุก 6 วินาที
+  - อัปเกรดฐานข้อมูลเป็น **SQLite V9** เพิ่มตาราง `mule_receipts` เก็บใบเสร็จ `DELIVERY_RECEIPT` ข้ามการปิด-เปิดแอป, ปรับค่าเริ่มต้น `maxHops = 5`, แก้ `getEnvelopesForRecipient()` ให้ส่งมอบตรงตามผู้รับ, เพิ่มการรองรับ `RELAY_ACK`, บันทึก Anti-Packet Vaccine ถาวร และย้าย `markPacketProcessed()` ไปทำหลังตรวจลายเซ็น XEdDSA และถอดรหัสสำเร็จ
+  - ปรับ `DataMuleBagSheet` ให้ใช้ `ListenableBuilder` รีเฟรช UI ทันทีเมื่อเปิด-ปิดสวิตช์หรือลบซอง
+- **Private Media & Location Hardening**: เพิ่ม `_transmitPrivatePayload()` ให้พิกัด รูปภาพ และเสียงส่วนตัวใช้ Smart Unicast + Per-Endpoint `try/catch` Fallback + Store-and-Forward และตรวจขนาดแพ็กเก็ตหลังเข้ารหัสไม่เกิน 32 KB พร้อมเพิ่มการตรวจสิทธิ์ `Permission.bluetoothAdvertise`
+
+### 🗺️ Offline Map & 🛡️ Dead Man's Switch Fixes
+- **Atomic Offline Tile Caching (`MapOfflineService`)**: ดาวน์โหลดลงไฟล์ชั่วคราว `.tmp` ก่อน `rename()` เมื่อขนาด `> 0` bytes ป้องกันไฟล์ 0-byte เสียค้าง, ตรวจ `lengthSync() > 0` ใน `OfflineFallbackTileProvider` และไม่ทับข้อความสถานะเมื่อผู้ใช้กดยกเลิก
+- **Safety Check-in Race & GPS Fallback (`SafetyCheckService`)**: หยุด Timer และล็อกธง `_isTriggeringSos` ก่อนยิง SOS ป้องกันการยิงซ้ำทุก 1 วินาที, ลดความถี่ Notification ใน Warning Phase เป็นทุก 5 วินาที และเพิ่ม GPS `timeLimit` 10 วินาที + fallback `getLastKnownPosition()` เพื่อให้ยังส่ง SOS/SMS ได้แม้ไร้สัญญาณ GPS
+
+---
+
 ## [1.9.0] - 2026-10-13
 
 ### 🌐 5-Hop Mesh Discovery, Multi-Carrier Data Mule & Link Stability

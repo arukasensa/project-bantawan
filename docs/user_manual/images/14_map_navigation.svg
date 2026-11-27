@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 650" width="320" height="650">
+  <defs>
+    <clipPath id="screenClip"><rect x="12" y="12" width="296" height="626" rx="28"/></clipPath>
+    <linearGradient id="bezelGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#334155"/>
+      <stop offset="50%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="cyanGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <linearGradient id="redGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#EF4444"/>
+      <stop offset="100%" stop-color="#B91C1C"/>
+    </linearGradient>
+    <linearGradient id="emeraldGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+  </defs>
+  <!-- Phone Outer Frame -->
+  <rect x="4" y="4" width="312" height="642" rx="34" fill="url(#bezelGrad)" stroke="#475569" stroke-width="1.5"/>
+  <rect x="12" y="12" width="296" height="626" rx="28" fill="#0D1522"/>
+  <g clip-path="url(#screenClip)">
+    <!-- Subtle Tactical Grid -->
+    <g stroke="#38BDF8" stroke-opacity="0.045" stroke-width="1">
+      <line x1="60" y1="12" x2="60" y2="638"/><line x1="120" y1="12" x2="120" y2="638"/>
+      <line x1="180" y1="12" x2="180" y2="638"/><line x1="240" y1="12" x2="240" y2="638"/>
+      <line x1="12" y1="120" x2="308" y2="120"/><line x1="12" y1="240" x2="308" y2="240"/>
+      <line x1="12" y1="360" x2="308" y2="360"/><line x1="12" y1="480" x2="308" y2="480"/>
+    </g>
+    <!-- Status Bar -->
+    <text x="32" y="34" fill="#E2E8F0" font-family="Segoe UI,sans-serif" font-size="10.5" font-weight="700">09:41</text>
+    <rect x="128" y="21" width="64" height="16" rx="8" fill="#020617"/>
+    <circle cx="177" cy="29" r="3" fill="#1E293B"/>
+    <g fill="#E2E8F0" font-family="Segoe UI,sans-serif" font-size="9.5">
+      <text x="238" y="34">BT</text>
+      <rect x="256" y="26" width="18" height="9" rx="2" fill="none" stroke="#E2E8F0" stroke-width="1.1"/>
+      <rect x="258" y="28" width="13" height="5" rx="1" fill="#22C55E"/>
+      <rect x="275" y="28.5" width="2" height="4" rx="0.5" fill="#E2E8F0"/>
+    </g>
+      <!-- Dark Map Background -->
+  <rect x="12" y="12" width="296" height="626" fill="#0D1522"/>
+  <g stroke="#1E3A5F" stroke-width="5" fill="none">
+    <path d="M12 220 L308 240"/><path d="M110 12 L110 638"/><path d="M210 12 L210 638"/><path d="M12 370 L308 370"/>
+  </g>
+  <!-- Turn-by-Turn Top HUD -->
+  <rect x="20" y="48" width="280" height="72" rx="16" fill="#065F46" stroke="#34D399" stroke-width="1.2"/>
+  <text x="36" y="76" fill="#FFFFFF" font-family="Prompt,sans-serif" font-size="22" font-weight="700">↰ 350 ม.</text>
+  <text x="132" y="74" fill="#ECFDF5" font-family="Prompt,sans-serif" font-size="11.5" font-weight="700">เลี้ยวซ้ายเข้า ถ.กาญจนวนิช</text>
+  <text x="132" y="92" fill="#A7F3D0" font-family="Sarabun,sans-serif" font-size="10">เส้นทาง OSRM • ขับรถ ~6 นาที (2.4 กม.)</text>
+  <text x="36" y="108" fill="#A7F3D0" font-family="Sarabun,sans-serif" font-size="9.5">▼ แตะเพื่อดูคำแนะนำการเลี้ยวทีละแยก (Step-by-Step)</text>
+  <!-- OSRM Route Polyline -->
+  <polyline points="110,415 110,228 210,235 210,165" fill="none" stroke="#38BDF8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="110" cy="415" r="8" fill="#38BDF8" stroke="#FFFFFF" stroke-width="2.5"/>
+  <circle cx="210" cy="165" r="13" fill="#EF4444" stroke="#FFFFFF" stroke-width="2"/>
+  <text x="210" y="169.5" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="700">H</text>
+  <!-- Bottom Facility Sheet -->
+  <rect x="16" y="446" width="288" height="172" rx="22" fill="#0F172A" stroke="rgba(255,255,255,0.16)"/>
+  <rect x="136" y="456" width="48" height="4" rx="2" fill="#475569"/>
+  <text x="32" y="484" fill="#FFFFFF" font-family="Prompt,sans-serif" font-size="14" font-weight="700">รพ.สงขลานครินทร์ (ม.อ.)</text>
+  <text x="32" y="502" fill="#34D399" font-family="Sarabun,sans-serif" font-size="10.5" font-weight="700">🏥 โรงพยาบาลขนาดใหญ่ • เปิดฉุกเฉิน 24 ชม.</text>
+  <text x="32" y="520" fill="#94A3B8" font-family="Sarabun,sans-serif" font-size="10">ระยะทาง 2.4 กม. • เดินเท้า ~28 นาที (ออฟไลน์ Bearing)</text>
+  <!-- Action Buttons -->
+  <rect x="30" y="536" width="126" height="34" rx="17" fill="#DC2626"/>
+  <text x="93" y="557" text-anchor="middle" fill="#FFFFFF" font-family="Prompt,sans-serif" font-size="11" font-weight="700">🗺️ Google Maps</text>
+  <rect x="164" y="536" width="124" height="34" rx="17" fill="#1E293B" stroke="#EF4444"/>
+  <text x="226" y="557" text-anchor="middle" fill="#FCA5A5" font-family="Prompt,sans-serif" font-size="11" font-weight="700">✕ สิ้นสุดนำทาง</text>
+  <text x="160" y="596" text-anchor="middle" fill="#64748B" font-family="Sarabun,sans-serif" font-size="9.5">📞 074-455-000 • แตะที่อยู่เพื่อเปิดแอปนำทางภายนอก</text>
+  <g><circle cx="282" cy="84" r="10" fill="#0EA5E9" stroke="#FFFFFF" stroke-width="1.8"/><text x="282" y="87.8" text-anchor="middle" fill="#FFFFFF" font-family="Prompt,sans-serif" font-size="10.5" font-weight="700">1</text></g>
+  <g><circle cx="282" cy="553" r="10" fill="#0EA5E9" stroke="#FFFFFF" stroke-width="1.8"/><text x="282" y="556.8" text-anchor="middle" fill="#FFFFFF" font-family="Prompt,sans-serif" font-size="10.5" font-weight="700">2</text></g>
+    
+    <!-- Home Indicator -->
+    <rect x="115" y="627" width="90" height="4" rx="2" fill="rgba(255,255,255,0.28)"/>
+  </g>
+</svg>

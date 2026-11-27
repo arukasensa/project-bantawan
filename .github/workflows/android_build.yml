@@ -1,0 +1,67 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch: # กดปุ่ม Run workflow เองได้จากแท็บ Actions บนเว็บ GitHub
+  push:
+    branches: [ main, master ] # ทำงานอัตโนมัติเมื่อ push เข้า branch หลัก
+
+jobs:
+  build-android:
+    name: Build Android (Release APK)
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. ดึง Source Code จาก Repository
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # 2. ติดตั้ง Java 17 (ตรงกับ compileOptions ใน android/app/build.gradle.kts)
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      # 3. ติดตั้ง Flutter SDK (เวอร์ชัน Stable ล่าสุด)
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      # 4. ตรวจสอบเวอร์ชันและสภาพแวดล้อม
+      - name: Check Environment
+        run: |
+          flutter --version
+          flutter doctor
+
+      # 5. ดาวน์โหลด Dependencies และสร้างไฟล์ Localization (l10n)
+      - name: Install Dependencies
+        run: flutter pub get
+
+      # 6. รันตรวจสอบโค้ดและชุดทดสอบอัตโนมัติ
+      - name: Analyze & Test
+        run: |
+          flutter analyze
+          flutter test
+
+      # 7. สั่ง Build Android Release APK (รองรับ LONGDO_API_KEY จาก GitHub Secrets หากตั้งค่าไว้)
+      - name: Build Android APK
+        env:
+          LONGDO_API_KEY: ${{ secrets.LONGDO_API_KEY }}
+        run: |
+          if [ -n "$LONGDO_API_KEY" ]; then
+            flutter build apk --release --dart-define=LONGDO_API_KEY="$LONGDO_API_KEY"
+          else
+            flutter build apk --release
+          fi
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/Bantawan_Android.apk
+
+      # 8. อัปโหลดไฟล์ .apk ขึ้นเป็น Artifact ให้ดาวน์โหลดไปติดตั้งบนมือถือ Android ได้ทันที
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bantawan-Android-APK
+          path: build/app/outputs/flutter-apk/Bantawan_Android.apk
+          retention-days: 14
+

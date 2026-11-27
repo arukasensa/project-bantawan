@@ -1,0 +1,1655 @@
+<!DOCTYPE html>
+<html lang="th">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>คู่มือการใช้งานระบบ — BANTAWAN (v1.10.0)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Prompt:wght@500;600;700&family=Sarabun:ital,wght@0,400;0,600;0,700;1,400&display=swap"
+    rel="stylesheet" />
+  <style>
+    :root {
+      --slate-950: #070b14;
+      --slate-900: #0f172a;
+      --slate-800: #1e293b;
+      --slate-700: #334155;
+      --slate-600: #475569;
+      --slate-500: #64748b;
+      --slate-200: #e2e8f0;
+      --slate-100: #f1f5f9;
+      --slate-50: #f8fafc;
+      --cyan-600: #0284c7;
+      --cyan-500: #0ea5e9;
+      --cyan-50: #f0f9ff;
+      --red-600: #dc2626;
+      --red-50: #fef2f2;
+      --amber-600: #d97706;
+      --amber-50: #fffbeb;
+      --emerald-600: #059669;
+      --emerald-50: #ecfdf5;
+      --purple-600: #7c3aed;
+      --purple-50: #f5f3ff;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: 'Sarabun', 'Segoe UI', Tahoma, sans-serif;
+      font-size: 14.5px;
+      line-height: 1.72;
+      color: var(--slate-800);
+      background: #e2e8f0;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    h1,
+    h2,
+    h3,
+    h4,
+    .font-display {
+      font-family: 'Prompt', 'Sarabun', sans-serif;
+      color: var(--slate-900);
+      margin-top: 0;
+    }
+
+    /* Floating Screen Toolbar (Hidden when printing) */
+    .toolbar {
+      position: fixed;
+      top: 16px;
+      right: 20px;
+      z-index: 1000;
+      display: flex;
+      gap: 10px;
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(10px);
+      padding: 8px 14px;
+      border-radius: 999px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.25);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .toolbar a,
+    .toolbar button {
+      font-family: 'Prompt', 'Sarabun', sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+      border-radius: 999px;
+      padding: 7px 14px;
+      text-decoration: none;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+
+    .toolbar a {
+      color: #cbd5e1;
+      background: transparent;
+    }
+
+    .toolbar a:hover {
+      color: #fff;
+    }
+
+    .toolbar button {
+      background: linear-gradient(135deg, #0ea5e9, #0284c7);
+      color: #fff;
+    }
+
+    .toolbar button:hover {
+      transform: translateY(-1px);
+      opacity: 0.95;
+    }
+
+    /* Document Container (A4 Sheet Preview on Screen) */
+    .doc-wrapper {
+      max-width: 210mm;
+      margin: 24px auto 48px;
+      background: #ffffff;
+      box-shadow: 0 14px 40px rgba(15, 23, 42, 0.16);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    /* Cover Page */
+    .cover-page {
+      min-height: 277mm;
+      background: linear-gradient(155deg, #070b14 0%, #0f172a 55%, #0c2340 100%);
+      color: #ffffff;
+      padding: 26mm 22mm 22mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+      page-break-after: always;
+    }
+
+    .cover-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(14, 165, 233, 0.08) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(14, 165, 233, 0.08) 1px, transparent 1px);
+      background-size: 28px 28px;
+      pointer-events: none;
+    }
+
+    .cover-top,
+    .cover-mid,
+    .cover-bottom {
+      position: relative;
+      z-index: 2;
+    }
+
+    .cover-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(14, 165, 233, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #7dd3fc;
+      font-family: 'Prompt', sans-serif;
+      font-size: 12.5px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+    }
+
+    .cover-logo-row {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      margin: 26px 0 18px;
+    }
+
+    .cover-title-th {
+      font-size: 30px;
+      font-weight: 700;
+      line-height: 1.3;
+      color: #ffffff;
+      margin: 0 0 10px;
+    }
+
+    .cover-subtitle {
+      font-size: 17px;
+      color: #94a3b8;
+      margin: 0 0 22px;
+      font-weight: 400;
+    }
+
+    .cover-brand {
+      font-size: 46px;
+      font-weight: 700;
+      letter-spacing: 3px;
+      color: #38bdf8;
+      margin: 0;
+      line-height: 1.05;
+    }
+
+    .cover-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 18px;
+    }
+
+    .cover-pill {
+      padding: 5px 12px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #e2e8f0;
+      font-size: 12.5px;
+    }
+
+    .cover-meta {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      border-radius: 14px;
+      padding: 18px 22px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px 24px;
+      font-size: 13.5px;
+    }
+
+    .cover-meta-label {
+      color: #94a3b8;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .cover-meta-val {
+      color: #f8fafc;
+      font-weight: 600;
+    }
+
+    /* Content Pages */
+    .content-body {
+      padding: 18mm 18mm 20mm;
+    }
+
+    /* Table of Contents */
+    .toc-page {
+      page-break-after: always;
+      padding-bottom: 10px;
+    }
+
+    .toc-title {
+      font-size: 24px;
+      border-bottom: 3px solid var(--cyan-600);
+      padding-bottom: 8px;
+      margin-bottom: 18px;
+    }
+
+    .toc-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    .toc-list li {
+      border-bottom: 1px dashed var(--slate-200);
+      padding: 9px 4px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .toc-list a {
+      text-decoration: none;
+      color: var(--slate-800);
+      font-weight: 600;
+      font-size: 15px;
+    }
+
+    .toc-list a:hover {
+      color: var(--cyan-600);
+    }
+
+    .toc-desc {
+      font-size: 12.5px;
+      color: var(--slate-500);
+      font-weight: 400;
+    }
+
+    /* Chapter Sections */
+    .chapter {
+      margin-bottom: 28px;
+      page-break-before: always;
+    }
+
+    .chapter:first-of-type {
+      page-break-before: auto;
+    }
+
+    .chapter-header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 16px;
+      padding-bottom: 10px;
+      border-bottom: 2px solid var(--slate-200);
+    }
+
+    .chapter-num {
+      flex-shrink: 0;
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--slate-900), var(--cyan-600));
+      color: #ffffff;
+      font-family: 'Prompt', sans-serif;
+      font-size: 18px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .chapter-header h2 {
+      font-size: 20.5px;
+      margin: 0;
+      line-height: 1.3;
+    }
+
+    .chapter-sub {
+      font-size: 12.5px;
+      color: var(--slate-500);
+      margin-top: 2px;
+    }
+
+    h3 {
+      font-size: 16px;
+      color: var(--slate-900);
+      margin: 18px 0 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    h3::before {
+      content: '';
+      width: 4px;
+      height: 16px;
+      border-radius: 2px;
+      background: var(--cyan-600);
+      display: inline-block;
+    }
+
+    p {
+      margin: 0 0 10px;
+    }
+
+    /* Step Lists */
+    ol.steps {
+      counter-reset: step-counter;
+      list-style: none;
+      padding: 0;
+      margin: 10px 0 14px;
+    }
+
+    ol.steps li {
+      counter-increment: step-counter;
+      position: relative;
+      padding-left: 34px;
+      margin-bottom: 9px;
+    }
+
+    ol.steps li::before {
+      content: counter(step-counter);
+      position: absolute;
+      left: 0;
+      top: 2px;
+      width: 23px;
+      height: 23px;
+      border-radius: 50%;
+      background: var(--cyan-50);
+      border: 1.5px solid var(--cyan-600);
+      color: var(--cyan-600);
+      font-family: 'Prompt', sans-serif;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    ul.clean {
+      margin: 8px 0 14px;
+      padding-left: 20px;
+    }
+
+    ul.clean li {
+      margin-bottom: 6px;
+    }
+
+    /* Callout Boxes */
+    .callout {
+      border-radius: 10px;
+      padding: 12px 15px;
+      margin: 12px 0 16px;
+      border-left: 4px solid;
+      break-inside: avoid;
+      font-size: 13.8px;
+    }
+
+    .callout-title {
+      font-family: 'Prompt', sans-serif;
+      font-weight: 600;
+      font-size: 13.5px;
+      margin-bottom: 4px;
+      display: block;
+    }
+
+    .callout.info {
+      background: var(--cyan-50);
+      border-color: var(--cyan-600);
+    }
+
+    .callout.info .callout-title {
+      color: #0369a1;
+    }
+
+    .callout.warn {
+      background: var(--amber-50);
+      border-color: var(--amber-600);
+    }
+
+    .callout.warn .callout-title {
+      color: #b45309;
+    }
+
+    .callout.danger {
+      background: var(--red-50);
+      border-color: var(--red-600);
+    }
+
+    .callout.danger .callout-title {
+      color: #b91c1c;
+    }
+
+    .callout.success {
+      background: var(--emerald-50);
+      border-color: var(--emerald-600);
+    }
+
+    .callout.success .callout-title {
+      color: #047857;
+    }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0 16px;
+      font-size: 13.5px;
+      break-inside: avoid;
+    }
+
+    th {
+      background: var(--slate-900);
+      color: #ffffff;
+      font-family: 'Prompt', sans-serif;
+      font-weight: 600;
+      text-align: left;
+      padding: 9px 12px;
+    }
+
+    th:first-child {
+      border-top-left-radius: 8px;
+    }
+
+    th:last-child {
+      border-top-right-radius: 8px;
+    }
+
+    td {
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--slate-200);
+      vertical-align: top;
+    }
+
+    tr:nth-child(even) td {
+      background: var(--slate-50);
+    }
+
+    /* Feature Grid */
+    .card-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin: 12px 0 16px;
+    }
+
+    .mini-card {
+      background: var(--slate-50);
+      border: 1px solid var(--slate-200);
+      border-radius: 10px;
+      padding: 12px 14px;
+      break-inside: avoid;
+    }
+
+    .mini-card h4 {
+      font-size: 14px;
+      margin: 0 0 4px;
+      color: var(--slate-900);
+    }
+
+    .mini-card p {
+      font-size: 13px;
+      color: var(--slate-600);
+      margin: 0;
+    }
+
+    /* Badges */
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-family: 'Prompt', sans-serif;
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .badge.green {
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .badge.purple {
+      background: #ede9fe;
+      color: #5b21b6;
+    }
+
+    .badge.gray {
+      background: #e2e8f0;
+      color: #475569;
+    }
+
+    .badge.amber {
+      background: #fef3c7;
+      color: #92400e;
+    }
+
+    .badge.cyan {
+      background: #e0f2fe;
+      color: #075985;
+    }
+
+    .badge.red {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+
+    code {
+      font-family: Consolas, 'Courier New', monospace;
+      font-size: 12.5px;
+      background: var(--slate-100);
+      color: var(--slate-900);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    /* Smart Screenshot Figure Cards */
+    .shot-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin: 14px 0 18px;
+      break-inside: avoid;
+    }
+
+    .shot-grid.single {
+      grid-template-columns: 1fr;
+      max-width: 340px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+
+    .shot-card {
+      margin: 0;
+      background: var(--slate-50);
+      border: 1px solid var(--slate-200);
+      border-radius: 14px;
+      padding: 12px;
+      text-align: center;
+      break-inside: avoid;
+    }
+
+    .shot-card img {
+      max-width: 100%;
+      max-height: 420px;
+      border-radius: 10px;
+      border: 1px solid var(--slate-200);
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+      display: block;
+      margin: 0 auto;
+    }
+
+    .shot-placeholder {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 210px;
+      border: 2px dashed #94a3b8;
+      border-radius: 12px;
+      background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+      padding: 16px;
+      color: var(--slate-600);
+    }
+
+    .shot-placeholder .ph-icon {
+      font-size: 28px;
+      margin-bottom: 6px;
+    }
+
+    .shot-placeholder .ph-file {
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      background: #e0f2fe;
+      color: #0369a1;
+      padding: 3px 8px;
+      border-radius: 6px;
+      margin: 6px 0;
+      font-weight: 700;
+    }
+
+    .shot-placeholder .ph-hint {
+      font-size: 12px;
+      color: var(--slate-500);
+      line-height: 1.45;
+    }
+
+    .shot-card figcaption {
+      margin-top: 9px;
+      font-size: 12.5px;
+      color: var(--slate-700);
+      font-weight: 600;
+    }
+
+    /* Diagram Container */
+    .diagram-box {
+      background: #ffffff;
+      border: 1px solid var(--slate-200);
+      border-radius: 12px;
+      padding: 14px;
+      margin: 14px 0 18px;
+      text-align: center;
+      break-inside: avoid;
+    }
+
+    .diagram-caption {
+      font-size: 12.5px;
+      color: var(--slate-600);
+      font-weight: 600;
+      margin-top: 8px;
+    }
+
+    /* First Aid 12-Topic Pill List */
+    .topic-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin: 10px 0 16px;
+      break-inside: avoid;
+    }
+
+    .topic-pill {
+      background: var(--slate-50);
+      border: 1px solid var(--slate-200);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 12.8px;
+      font-weight: 600;
+      color: var(--slate-800);
+    }
+
+    .doc-footer {
+      margin-top: 28px;
+      padding-top: 14px;
+      border-top: 1px solid var(--slate-200);
+      font-size: 12px;
+      color: var(--slate-500);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* Print Rules for Clean A4 PDF Export */
+    @page {
+      size: A4;
+      margin: 14mm 14mm 16mm 14mm;
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+      }
+
+      .toolbar {
+        display: none !important;
+      }
+
+      .doc-wrapper {
+        max-width: none;
+        margin: 0;
+        box-shadow: none;
+        border-radius: 0;
+      }
+
+      .cover-page {
+        min-height: 266mm;
+        margin: -14mm -14mm 0 -14mm;
+        width: calc(100% + 28mm);
+      }
+
+      .content-body {
+        padding: 4mm 2mm;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- Screen-only Floating Print Bar -->
+  <div class="toolbar">
+    <a href="#toc">สารบัญ</a>
+    <a href="#ch5">Mesh &amp; Data Mule</a>
+    <a href="#ch9">FAQ</a>
+    <button onclick="window.print()">🖨️ พิมพ์ / บันทึกเป็น PDF</button>
+  </div>
+
+  <div class="doc-wrapper">
+
+    <!-- ==================== COVER PAGE ==================== -->
+    <section class="cover-page">
+      <div class="cover-grid"></div>
+
+      <div class="cover-top">
+        <span class="cover-badge">📘 SYSTEM USER MANUAL &nbsp;•&nbsp; VERSION 1.0.0</span>
+        <div class="cover-logo-row">
+          <svg width="68" height="68" viewBox="0 0 68 68" fill="none" xmlns="http://www.w3.org/2000/svg"
+            aria-label="BANTAWAN Radar Logo">
+            <rect width="68" height="68" rx="18" fill="#0F172A" stroke="#38BDF8" stroke-width="2" />
+            <circle cx="34" cy="34" r="24" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="1.5" />
+            <circle cx="34" cy="34" r="15" stroke="#38BDF8" stroke-opacity="0.6" stroke-width="1.5" />
+            <circle cx="34" cy="34" r="6" fill="#38BDF8" />
+            <path d="M34 34L51 19" stroke="#38BDF8" stroke-width="2.5" stroke-linecap="round" />
+            <circle cx="48" cy="22" r="3" fill="#22C55E" />
+            <circle cx="21" cy="44" r="2.8" fill="#F59E0B" />
+          </svg>
+          <div>
+            <p class="cover-brand">BANTAWAN</p>
+            <div style="color:#7dd3fc; font-size:13px; letter-spacing:1.2px; font-weight:600;">OFFLINE-FIRST SMART
+              SURVIVAL &amp; MESH RESCUE</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="cover-mid">
+        <h1 class="cover-title-th">คู่มือการใช้งานระบบ<br />แอปพลิเคชัน BANTAWAN</h1>
+        <p class="cover-subtitle">ระบบสนับสนุนความปลอดภัยส่วนบุคคลและการสื่อสารฉุกเฉินบนสมาร์ตโฟน<br />(Personal Safety
+          Support &amp; Emergency Communication System on Smartphones)</p>
+
+        <div class="cover-pills">
+          <span class="cover-pill">📻 Offline P2P Mesh (5 Hops)</span>
+          <span class="cover-pill">🔒 E2EE AES-256 + X25519 + XEdDSA</span>
+          <span class="cover-pill">🎒 Data Mule Store-Carry-Forward</span>
+          <span class="cover-pill">🗺️ Offline GIS Map &amp; Routing</span>
+          <span class="cover-pill">🩺 First Aid &amp; CPR 110 BPM</span>
+          <span class="cover-pill">⏱️ Safety Check-in SOS</span>
+        </div>
+      </div>
+
+      <div class="cover-bottom">
+        <div class="cover-meta">
+          <div>
+            <span class="cover-meta-label">หน่วยงาน / สถาบัน</span>
+            <span class="cover-meta-val">สาขาวิชาวิศวกรรมคอมพิวเตอร์
+              คณะวิศวกรรมศาสตร์<br />มหาวิทยาลัยเทคโนโลยีราชมงคลศรีวิชัย</span>
+          </div>
+          <div>
+            <span class="cover-meta-label">เวอร์ชันแอปพลิเคชัน / เอกสาร</span>
+            <span class="cover-meta-val">BANTAWAN v1.0.0</span>
+          </div>
+          <div>
+            <span class="cover-meta-label">ระบบปฏิบัติการที่รองรับ</span>
+            <span class="cover-meta-val">Android 5.0+ (แนะนำ Android 11+) / iOS 13+</span>
+          </div>
+          <div>
+            <span class="cover-meta-label">วันที่จัดทำเอกสาร</span>
+            <span class="cover-meta-val">25 พฤศจิกายน 2569 (ปีการศึกษา 2569)</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="content-body">
+
+      <!-- ==================== TABLE OF CONTENTS ==================== -->
+      <section class="toc-page" id="toc">
+        <h2 class="toc-title">สารบัญ (Table of Contents)</h2>
+        <ul class="toc-list">
+          <li><a href="#ch1">บทที่ 1 &nbsp; ภาพรวมระบบและความต้องการขั้นต่ำ</a><span class="toc-desc">แถบเมนูหลัก 5 แท็บ
+              • สเปกเครื่องที่รองรับ</span></li>
+          <li><a href="#ch2">บทที่ 2 &nbsp; การติดตั้งและการตั้งค่าเริ่มต้น</a><span class="toc-desc">Permissions •
+              Callsign • ข้อมูลการแพทย์ ICE • ภาษา TH/EN</span></li>
+          <li><a href="#ch3">บทที่ 3 &nbsp; หน้าหลัก (Home Dashboard) และสภาพอากาศ/PM2.5</a><span
+              class="toc-desc">สายด่วนฉุกเฉิน • พยากรณ์อากาศ • เมนูลัด</span></li>
+          <li><a href="#ch4">บทที่ 4 &nbsp; ศูนย์สั่งการฉุกเฉิน SOS และ Safety Check-in</a><span
+              class="toc-desc">ผู้ติดต่อฉุกเฉิน • ปุ่ม SOS กดค้าง • Dead Man's Switch</span></li>
+          <li><a href="#ch5">บทที่ 5 &nbsp; แชทออฟไลน์ P2P Mesh Network &amp; Data Mule</a><span class="toc-desc">#mesh
+              • E2EE • QR Verify • Multi-Hop 5 ทอด • คนเดินสาร</span></li>
+          <li><a href="#ch6">บทที่ 6 &nbsp; แผนที่ออฟไลน์และการนำทางไปยังสถานพยาบาล</a><span class="toc-desc">3
+              สไตล์แผนที่ • โหลดออฟไลน์ • ค้นหา รพ./ร้านยา</span></li>
+          <li><a href="#ch7">บทที่ 7 &nbsp; คู่มือปฐมพยาบาลออฟไลน์ (First Aid &amp; CPR)</a><span class="toc-desc">12
+              หัวข้อฉุกเฉิน • จังหวะ CPR 110 BPM • เสียง TTS</span></li>
+          <li><a href="#ch8">บทที่ 8 &nbsp; เครื่องมือยังชีพและบันทึกเส้นทางเดินป่า</a><span class="toc-desc">เข็มทิศ •
+              ไฟฉาย SOS • ไซเรน • Hike Dashboard</span></li>
+          <li><a href="#ch9">บทที่ 9 &nbsp; ตารางความหมายสัญลักษณ์ &amp; การแก้ปัญหาเบื้องต้น</a><span
+              class="toc-desc">ความหมายไอคอนทั้งหมด • Troubleshooting &amp; FAQ</span></li>
+        </ul>
+
+        <div class="callout info" style="margin-top:24px;">
+          <span class="callout-title">💡 หมายเหตุเกี่ยวกับภาพประกอบและการบันทึกเป็น PDF</span>
+          คู่มือฉบับนี้มาพร้อม<strong>ภาพจำลองส่วนติดต่อผู้ใช้แบบ Vector (SVG UI Mockups) ครบทั้ง 16 หน้าจอ</strong>
+          ถอดแบบจากซอร์สโค้ดจริงของ BANTAWAN สามารถกดปุ่ม <strong>"พิมพ์ / บันทึกเป็น PDF"</strong>
+          (ติ๊กเลือก <em>Background graphics</em>) เพื่อใช้งานได้ทันที — และหากภายหลังคุณแคปภาพจากมือถือจริงมาวางใน
+          <code>docs/user_manual/images/</code> เป็นไฟล์ <code>.png</code> ชื่อเดียวกัน ระบบจะสลับไปแสดงภาพจริงแทนโดยอัตโนมัติ
+        </div>
+      </section>
+
+      <!-- ==================== CHAPTER 1 ==================== -->
+      <section class="chapter" id="ch1">
+        <div class="chapter-header">
+          <div class="chapter-num">1</div>
+          <div>
+            <h2>ภาพรวมระบบและความต้องการขั้นต่ำ</h2>
+            <div class="chapter-sub">System Overview &amp; Minimum Device Requirements</div>
+          </div>
+        </div>
+
+        <p><strong>BANTAWAN</strong> คือแอปพลิเคชันช่วยเหลือฉุกเฉินและเอาชีวิตรอดบนสมาร์ตโฟนที่พัฒนาขึ้นภายใต้แนวคิด
+          <strong>Offline-First Architecture</strong> เพื่อให้ประชาชนทั่วไป นักเดินทาง และทีมกู้ภัยยังคงสื่อสาร
+          ระบุตำแหน่ง ดูแผนที่สถานพยาบาล
+          และปฏิบัติการปฐมพยาบาลได้แม้โครงข่ายอินเทอร์เน็ตและเสาสัญญาณโทรศัพท์ล่มระหว่างเกิดภัยพิบัติ
+        </p>
+
+        <h3>1.1 โครงสร้างแถบเมนูนำทางหลัก (Floating Navigation Bar)</h3>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:10%; text-align:center;">แท็บ</th>
+              <th style="width:26%;">ชื่อเมนู (TH / EN)</th>
+              <th>หน้าที่และการใช้งานหลัก</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="text-align:center;"><strong>1</strong></td>
+              <td><strong>หน้าหลัก (Home)</strong></td>
+              <td>แดชบอร์ดสรุปสภาพอากาศ/ฝุ่น PM2.5, ปุ่มสายด่วนฉุกเฉิน, บัตรการแพทย์ ICE และทางลัดเข้าสู่เครื่องมือต่างๆ
+              </td>
+            </tr>
+            <tr>
+              <td style="text-align:center;"><strong>2</strong></td>
+              <td><strong>ปฐมพยาบาล (First Aid)</strong></td>
+              <td>คู่มือปฐมพยาบาลออฟไลน์ 12 หัวข้อ พร้อมเสียงบรรยาย 2 ภาษา (TTS) และจังหวะช่วยทำ CPR 110 BPM</td>
+            </tr>
+            <tr>
+              <td style="text-align:center;"><strong>3</strong></td>
+              <td><strong>SOS</strong></td>
+              <td>ปุ่มฉุกเฉินกดค้างส่ง SMS พิกัด GPS หาผู้ติดต่อฉุกเฉิน และจัดการสมุดรายชื่อผู้ติดต่อ ICE</td>
+            </tr>
+            <tr>
+              <td style="text-align:center;"><strong>4</strong></td>
+              <td><strong>แผนที่ (Map)</strong></td>
+              <td>ค้นหาโรงพยาบาล/คลินิก/ร้านยาใกล้เคียง, ดูจราจร, ดาวน์โหลดแผ่นแผนที่ออฟไลน์ และนำทาง</td>
+            </tr>
+            <tr>
+              <td style="text-align:center;"><strong>5</strong></td>
+              <td><strong>โปรไฟล์ (Profile)</strong></td>
+              <td>ตั้งชื่อ Callsign, บันทึกข้อมูลการแพทย์ ICE, ตั้งค่าความเป็นส่วนตัว และสลับภาษาแอป (TH / EN)</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>1.2 ความต้องการขั้นต่ำของอุปกรณ์</h3>
+        <div class="card-grid">
+          <div class="mini-card">
+            <h4>📱 ระบบปฏิบัติการ</h4>
+            <p>Android 5.0 (API 21) ขึ้นไป <em>(แนะนำ Android 11–15 เพื่อเสถียรภาพสูงสุดของ Nearby Connections)</em>
+              หรือ iOS 13 ขึ้นไป</p>
+          </div>
+          <div class="mini-card">
+            <h4>📡 ฮาร์ดแวร์ที่จำเป็น</h4>
+            <p>Bluetooth LE, Wi-Fi (สำหรับ P2P Direct), GPS, ไมโครโฟน/ลำโพง, ไฟแฟลชกล้อง และเซนเซอร์เข็มทิศ
+              (Magnetometer)</p>
+          </div>
+          <div class="mini-card">
+            <h4>💾 พื้นที่จัดเก็บข้อมูล</h4>
+            <p>พื้นที่ว่างอย่างน้อย 150 MB (แนะนำเผื่อเพิ่ม 50–100 MB หากดาวน์โหลดแผนที่ออฟไลน์หลายพื้นที่)</p>
+          </div>
+          <div class="mini-card">
+            <h4>🌐 การเชื่อมต่ออินเทอร์เน็ต</h4>
+            <p><strong>ไม่จำเป็น</strong> สำหรับแชท Mesh, Data Mule, ปฐมพยาบาล, ไซเรน/ไฟฉาย
+              และแผนที่ออฟไลน์ที่โหลดไว้แล้ว</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== CHAPTER 2 ==================== -->
+      <section class="chapter" id="ch2">
+        <div class="chapter-header">
+          <div class="chapter-num">2</div>
+          <div>
+            <h2>การติดตั้งและการตั้งค่าเริ่มต้น</h2>
+            <div class="chapter-sub">Installation, Permissions &amp; Profile / Medical ID Setup</div>
+          </div>
+        </div>
+
+        <h3>2.1 การเปิดใช้งานครั้งแรกและการอนุญาตสิทธิ์ (Permissions)</h3>
+        <p>หลังติดตั้งไฟล์แอปพลิเคชัน <strong>BANTAWAN</strong> และเปิดใช้งานครั้งแรก ระบบจะแสดงหน้าจอเรดาร์ (Splash
+          Screen) และร้องขอสิทธิ์ที่จำเป็น กรุณากด <strong>อนุญาต (Allow)</strong>
+          ทุกรายการเพื่อความสมบูรณ์ของระบบฉุกเฉิน:</p>
+        <ol class="steps">
+          <li><strong>ตำแหน่งที่ตั้ง (Location / GPS):</strong> ใช้ดึงพิกัด SOS แผนที่ และเป็นข้อกำหนดของ Android
+            ในการสแกนอุปกรณ์ Bluetooth LE</li>
+          <li><strong>อุปกรณ์ใกล้เคียง (Bluetooth Scan / Connect / Advertise และ Nearby Wi-Fi Devices):</strong>
+            ใช้ค้นหาและเชื่อมต่อเครือข่ายแชทออฟไลน์ P2P Mesh</li>
+          <li><strong>การแจ้งเตือน (Notifications):</strong> ใช้แจ้งเตือนสัญญาณ SOS, ข้อความส่วนตัว, ซองคนเดินสาร (Data
+            Mule) และ Safety Check-in</li>
+          <li><strong>ไมโครโฟนและกล้อง (Microphone / Camera):</strong> ใช้เมื่อส่งข้อความเสียง สแกน QR Code ยืนยันตัวตน
+            และสั่งงานไฟฉาย SOS</li>
+        </ol>
+
+        <div class="callout warn">
+          <span class="callout-title">⚠️ เคล็ดลับสำคัญก่อนเปิดแชทออฟไลน์บน Android</span>
+          ควรเปิดทั้ง <strong>Bluetooth + GPS (ตำแหน่ง) + Wi-Fi</strong> พร้อมกัน (ไม่ต้องเชื่อมต่อเน็ตบ้านหรือ 4G/5G)
+          เพื่อให้ Google Nearby Connections ตรวจพบและจับคู่เครื่องเพื่อนบ้านได้เร็วขึ้น 3–5 เท่า
+        </div>
+
+        <h3>2.2 การตั้งค่าโปรไฟล์ ชื่อเรียก (Callsign) ข้อมูลการแพทย์ ICE และภาษา</h3>
+        <ol class="steps">
+          <li>แตะแท็บ <strong>โปรไฟล์ (Profile)</strong> ด้านล่างขวาของหน้าจอ</li>
+          <li><strong>ตั้งชื่อเรียก (Callsign):</strong> กดแก้ไขข้อมูลส่วนตัวแล้วกรอกชื่อจริงหรือนามเรียกขาน (เช่น
+            <code>สมชาย</code>) ชื่อนี้จะถูกแสดงเป็นป้าย <code>CALLSIGN</code> บนเครือข่าย Mesh โดยอัตโนมัติ หรือเปิด
+            <strong>Anonymous / Ghost Mode</strong> เพื่อใช้รหัสแทนชื่อจริง
+          </li>
+          <li><strong>กรอกข้อมูลการแพทย์ฉุกเฉิน (ICE Medical ID):</strong> กรอกกรุ๊ปเลือด ประวัติแพ้ยา โรคประจำตัว อายุ
+            และโรงพยาบาลที่สะดวก ข้อมูลนี้จะถูกเซ็นรับรองด้วยลายเซ็นดิจิทัล <strong>XEdDSA</strong>
+            เมื่อแชร์ให้เพื่อนในเครือข่าย</li>
+          <li><strong>เลือกความเป็นส่วนตัว:</strong> เลือกแชร์ข้อมูลการแพทย์แบบ <em>ครบถ้วน (มาตรฐาน)</em>,
+            <em>เฉพาะข้อมูลวิกฤต (กรุ๊ปเลือด + แพ้ยา)</em> หรือ <em>ปิดการแชร์ทั้งหมด</em>
+          </li>
+          <li><strong>สลับภาษาทั้งแอป:</strong> แตะการ์ดเลือกภาษา <code>🇹🇭 ภาษาไทย</code> หรือ
+            <code>🇺🇸 English</code> แอปจะอัปเดตทุกหน้าจอ ข้อความ SMS และเสียงอ่านปฐมพยาบาลทันที
+          </li>
+        </ol>
+
+        <div class="shot-grid">
+          <figure class="shot-card">
+            <img src="images/01_splash_permissions.png" alt="หน้าจอเริ่มต้นและการขอสิทธิ์"
+              onerror="if(!this.dataset.svgFallback){this.dataset.svgFallback='1';this.src=this.src.replace(/\.png$/i,'.svg');}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+            <div class="shot-placeholder">
+              <div class="ph-icon">📱</div>
+              <strong>จุดวางภาพหน้าจอที่ 1</strong>
+              <span class="ph-file">images/01_splash_permissions.png</span>
+              <span class="ph-hint">หน้า Splash Screen เรดาร์ Tactical หรือหน้าขอสิทธิ์ใช้งานครั้งแรก</span>
+            </div>
+            <figcaption>รูปที่ 2.1 หน้าจอเริ่มต้นและการอนุญาตสิทธิ์การใช้งาน</figcaption>
+          </figure>
+          <figure class="shot-card">
+            <img src="images/02_profile_medical_id.png" alt="หน้าโปรไฟล์และข้อมูลการแพทย์ ICE"
+              onerror="if(!this.dataset.svgFallback){this.dataset.svgFallback='1';this.src=this.src.replace(/\.png$/i,'.svg');}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+            <div class="shot-placeholder">
+              <div class="ph-icon">🪪</div>
+              <strong>จุดวางภาพหน้าจอที่ 2</strong>
+              <span class="ph-file">images/02_profile_medical_id.png</span>
+              <span class="ph-hint">แท็บโปรไฟล์ แสดงป้าย Callsign, ข้อมูลการแพทย์ ICE และการสลับภาษา TH/EN</span>
+            </div>
+            <figcaption>รูปที่ 2.2 หน้าตั้งค่าโปรไฟล์ ข้อมูลการแพทย์ ICE และภาษา</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- ==================== CHAPTER 3 ==================== -->
+      <section class="chapter" id="ch3">
+        <div class="chapter-header">
+          <div class="chapter-num">3</div>
+          <div>
+            <h2>หน้าหลัก (Home Dashboard) และสภาพอากาศ/PM2.5</h2>
+            <div class="chapter-sub">Emergency Dashboard, Hotlines &amp; Environmental Risk Monitoring</div>
+          </div>
+        </div>
+
+        <p>แท็บ <strong>หน้าหลัก (Home)</strong> ออกแบบด้วยธีม <em>Tactical Slate Dark</em> เพื่อลดแสงจ้า ถนอมสายตา
+          และประหยัดพลังงานหน้าจอในสถานการณ์ฉุกเฉิน โดยรวมส่วนสำคัญไว้ดังนี้:</p>
+
+        <div class="card-grid">
+          <div class="mini-card">
+            <h4>🌦️ การ์ดสภาพอากาศและฝุ่น PM2.5</h4>
+            <p>ดึงข้อมูลสภาพอากาศและดัชนีฝุ่น PM2.5 แบบเรียลไทม์จาก Open-Meteo API แตะเพื่อเปิดดูกราฟพยากรณ์รายชั่วโมง
+              รายวัน และค่า UV</p>
+          </div>
+          <div class="mini-card">
+            <h4>📞 บัตรสายด่วนฉุกเฉิน (โทรออกทันที)</h4>
+            <p>รวมเบอร์สำคัญพร้อมแตะโทรออก: <strong>1669</strong> (แพทย์ฉุกเฉิน), <strong>191</strong> (ตำรวจ),
+              <strong>199</strong> (ดับเพลิง), <strong>1155</strong> (ตำรวจท่องเที่ยว) และ <strong>1784</strong> (ปภ.)
+            </p>
+          </div>
+          <div class="mini-card">
+            <h4>🩺 บัตร ICE ID &amp; โรงพยาบาลใกล้เคียง</h4>
+            <p>แสดงสรุปกรุ๊ปเลือดและประวัติแพ้ยาให้ผู้พบเห็นดูได้ทันที พร้อมการ์ดทางลัดเปิดแผนที่สถานพยาบาลรอบตัว</p>
+          </div>
+          <div class="mini-card">
+            <h4>🧰 ทางลัดเครื่องมือยังชีพและแชทไร้เน็ต</h4>
+            <p>เข้าถึงหน้า <strong>Offline Mesh Chat</strong>, <strong>Safety Check-in</strong> และ <strong>Survival
+                Tools</strong> ได้ใน 1 แตะ</p>
+          </div>
+        </div>
+
+        <div class="shot-grid">
+          <figure class="shot-card">
+            <img src="images/03_home_dashboard.png" alt="หน้าหลัก Home Dashboard"
+              onerror="if(!this.dataset.svgFallback){this.dataset.svgFallback='1';this.src=this.src.replace(/\.png$/i,'.svg');}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+            <div class="shot-placeholder">
+              <div class="ph-icon">🏠</div>
+              <strong>จุดวางภาพหน้าจอที่ 3</strong>
+              <span class="ph-file">images/03_home_dashboard.png</span>
+              <span class="ph-hint">แท็บหน้าหลัก แสดงการ์ดสภาพอากาศ, สายด่วน 1669/191/199 และ ICE ID</span>
+            </div>
+            <figcaption>รูปที่ 3.1 หน้าหลัก Home Dashboard ของแอปพลิเคชัน</figcaption>
+          </figure>
+          <figure class="shot-card">
+            <img src="images/04_weather_detail.png" alt="รายละเอียดสภาพอากาศและ PM2.5"
+              onerror="if(!this.dataset.svgFallback){this.dataset.svgFallback='1';this.src=this.src.replace(/\.png$/i,'.svg');}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+            <div class="shot-placeholder">
+              <div class="ph-icon">🌫️</div>
+              <strong>จุดวางภาพหน้าจอที่ 4</strong>
+              <span class="ph-file">images/04_weather_detail.png</span>
+              <span class="ph-hint">หน้ารายละเอียดสภาพอากาศ กราฟอุณหภูมิ และดัชนีฝุ่น PM2.5</span>
+            </div>
+            <figcaption>รูปที่ 3.2 หน้ารายละเอียดสภาพอากาศและคุณภาพอากาศ PM2.5</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- ==================== CHAPTER 4 ==================== -->
+      <section class="chapter" id="ch4">
+        <div class="chapter-header">
+          <div class="chapter-num">4</div>
+          <div>
+            <h2>ศูนย์สั่งการฉุกเฉิน SOS และ Safety Check-in</h2>
+            <div class="chapter-sub">SOS Command Hub, Emergency Contacts &amp; Dead Man's Switch</div>
+          </div>
+        </div>
+
+        <h3>4.1 การจัดการรายชื่อผู้ติดต่อฉุกเฉิน (Emergency Contacts)</h3>
+        <ol class="steps">
+          <li>ไปที่แท็บ <strong>SOS</strong> แล้วกดปุ่มจัดการ <strong>ผู้ติดต่อฉุกเฉิน</strong></li>
+          <li>กดปุ่ม <strong>เพิ่มรายชื่อ (+)</strong> กรอกชื่อ เบอร์โทรศัพท์ และเลือกหมวดหมู่ความสัมพันธ์ (ครอบครัว,
+            คู่สมรส, ญาติ, เพื่อน, เพื่อนร่วมงาน, อื่นๆ)</li>
+          <li>กด <strong>บันทึก</strong> — ผู้ติดต่อทั้งหมดจะได้รับข้อความ SMS พร้อมลิงก์พิกัด GPS เมื่อคุณกด SOS
+            หรือเมื่อ Safety Check-in หมดเวลา</li>
+        </ol>
+
+        <h3>4.2 การส่งสัญญาณฉุกเฉิน SOS (Hold-to-Activate)</h3>
+        <ol class="steps">
+          <li>เลือกแท็บ <strong>SOS</strong> ตรงกลางแถบเมนูด้านล่าง</li>
+          <li><strong>กดค้างที่ปุ่ม SOS สีแดง</strong> จนแถบวงแหวนวิ่งครบเต็มวง (ป้องกันการเผลอแตะโดยไม่ตั้งใจ)</li>
+          <li>ระบบจะสั่นยืนยัน ดึงพิกัด GPS ล่าสุด และเปิดหน้าต่างส่ง SMS พร้อมข้อความฉุกเฉินและลิงก์ Google Maps
+            ไปยังรายชื่อผู้ติดต่อฉุกเฉินทั้งหมด</li>
+        </ol>
+
+        <h3>4.3 ระบบเช็กอินความปลอดภัยอัตโนมัติ (Safety Check-in / Dead Man's Switch)</h3>
+        <p>ใช้ตั้งเวลาเฝ้าระวังอัตโนมัติเมื่อต้องเดินป่า เดินทางลำพัง หรือเข้าพื้นที่เสี่ยงภัย:</p>
+        <ol class="steps">
+          <li>เปิดหน้า <strong>Safety Check-in</strong> เลือกระยะเวลานับถอยหลัง และเลือกเปิด/ปิดโหมด
+            <strong>นับซ้ำอัตโนมัติ (Recurring)</strong>
+          </li>
+          <li>กด <strong>เริ่มเฝ้าระวัง</strong> — แอปจะปลุกเครือข่าย Mesh
+            เตรียมพร้อมไว้ล่วงหน้าและแสดงเวลาคงเหลือบนแถบแจ้งเตือน</li>
+          <li>เมื่อปลอดภัยให้กดปุ่ม <strong>"ฉันปลอดภัย"</strong> เพื่อรีเซ็ตเวลา หรือกด <strong>หยุดเฝ้าระวัง</strong>
+            เมื่อถึงที่หมายแล้ว</li>
+          <li><strong>หากไม่ตอบสนองจนหมดเวลา:</strong> แอปจะแจ้งเตือนด่วนพร้อมสั่นในช่วง Warning Phase และเมื่อครบ
+            <code>00:00</code> จะส่งสัญญาณ <strong>Mesh SOS</strong> และเตรียม <strong>SMS แจ้งพิกัด +
+              ระดับแบตเตอรี่</strong> โดยอัตโนมัติ (มีระบบ Fallback ดึงพิกัดล่าสุดและยังคงส่ง SOS แม้ไม่มีสัญญาณ GPS)
+          </li>
+        </ol>
+
+        <div class="shot-grid">
+          <figure class="shot-card">
+            <img src="images/05_sos_hub.png" alt="หน้าศูนย์สั่งการ SOS"
+              onerror="if(!this.dataset.svgFallback){this.dataset.svgFallback='1';this.src=this.src.replace(/\.png$/i,'.svg');}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+            <div class="shot-placeholder">
+              <div class="ph-icon">🚨</div>
+              <strong>จุดวางภาพหน้าจอที่ 5</strong>
+              <span class="ph-file">images/05_sos_hub.png</span>
+              <span class="ph-hint">แท็บ SOS แสดงปุ่มกดค้างสีแดงและเมนูลัดผู้ติดต่อฉุกเฉิน</span>
+            </div>
+            <figcaption>รูปที่ 4.1 หน้าศูนย์สั่งการฉุกเฉิน SOS</figcaption>
+          </figure>
+          <figure class="shot-card">
+            <img src="images/06_emergency_contacts.png" alt="หน้าสมุดผู้ติดต่อฉุกเฉิน"
+              onerror="if(!this.dataset.svgFallback){this.dataset.svgFallback='1';this.src=this.src.replace(/\.png$/i,'.svg');}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+            <div class="shot-placeholder">
+              <div class="ph-icon">👥</div>
+              <strong>จุดวางภาพหน้าจอที่ 6</strong>
+              <span class="ph-file">images/06_emergency_contacts.png</span>
+              <span class="ph-hint">หน้าสมุดรายชื่อผู้ติดต่อฉุกเฉินและหมวดความสัมพันธ์</span>
+            </div>
+            <figcaption>รูปที่ 4.2 หน้าจัดการสมุดผู้ติดต่อฉุกเฉิน (ICE Contacts)</figcaption>
+          </figure>
+        </div>
+
+        <div class="shot-grid single">
+          <figure class="shot-card">
+            <img src="images/07_safety_checkin.png" alt="หน้า Safety Check-in"
+              onerror="if(!this.dataset.svgFallback){this.dataset.svgFallback='1';this.src=this.src.replace(/\.png$/i,'.svg');}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+            <div class="shot-placeholder">
+              <div class="ph-icon">⏱️</div>
+              <strong>จุดวางภาพหน้าจอที่ 7</strong>
+              <span class="ph-file">images/07_safety_checkin.png</span>
+              <span class="ph-hint">หน้า Safety Check-in (Dead Man's Switch) ขณะกำลังนับถอยหลัง</span>
+            </div>
+            <figcaption>รูปที่ 4.3 หน้าเช็กอินความปลอดภัยอัตโนมัติ (Safety Check-in)</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- ==================== CHAPTER 5 ==================== -->
+      <section class="chapter" id="ch5">
+        <div class="chapter-header">
+          <div class="chapter-num">5</div>
+          <div>
+            <h2>แชทออฟไลน์ P2P Mesh Network &amp; Data Mule</h2>
+            <div class="chapter-sub">Off-Grid Multi-Hop Chat (5 Hops), E2EE, QR Verification &amp; Courier Relay</div>
+          </div>
+        </div>
+
+        <p>หัวใจสำคัญของ BANTAWAN คือการสื่อสารระหว่างสมาร์ตโฟนโดยตรงผ่าน <strong>Bluetooth LE และ Wi-Fi Direct</strong>
+          โดยไม่อาศัยอินเทอร์เน็ตหรือเซิร์ฟเวอร์กลาง รองรับทั้งการส่งต่อแบบเรียลไทม์ข้ามโหนดได้ไกล <strong>5 ทอด
+            (Multi-Hop Mesh)</strong> และการฝากข้อความติดตัวคนเดินผ่าน (<strong>Data Mule</strong>)</p>
+
+        <!-- Diagram 1: 5-Hop Multi-Hop Mesh -->
+        <div class="diagram-box">
+          <svg width="100%" viewBox="0 0 680 120" xmlns="http://www.w3.org/2000/svg" role="img"
+            aria-label="5-Hop Multi-Hop Mesh Relay Diagram">
+            <defs>
+              <marker id="arrowCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6"
+                orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284c7" />
+              </marker>
+            </defs>
+            <!-- Connecting lines -->
+            <line x1="108" y1="54" x2="152" y2="54" stroke="#0284c7" stroke-width="2.5" marker-end="url(#arrowCyan)" />
+            <line x1="238" y1="54" x2="282" y2="54" stroke="#0284c7" stroke-width="2.5" stroke-dasharray="5,3"
+              marker-end="url(#arrowCyan)" />
+            <line x1="368" y1="54" x2="412" y2="54" stroke="#0284c7" stroke-width="2.5" stroke-dasharray="5,3"
+              marker-end="url(#arrowCyan)" />
+            <line x1="498" y1="54" x2="542" y2="54" stroke="#0284c7" stroke-width="2.5" marker-end="url(#arrowCyan)" />
+            <!-- Nodes -->
+            <rect x="18" y="28" width="90" height="52" rx="10" fill="#0f172a" />
+            <text x="63" y="50" text-anchor="middle" fill="#38bdf8" font-family="Prompt,sans-serif" font-size="12"
+              font-weight="700">โหนด A (ผู้ส่ง)</text>
+            <text x="63" y="67" text-anchor="middle" fill="#cbd5e1" font-family="Sarabun,sans-serif"
+              font-size="10.5">เข้ารหัส E2EE</text>
+
+            <rect x="158" y="28" width="80" height="52" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5" />
+            <text x="198" y="50" text-anchor="middle" fill="#5b21b6" font-family="Prompt,sans-serif" font-size="11.5"
+              font-weight="700">โหนด B</text>
+            <text x="198" y="66" text-anchor="middle" fill="#64748b" font-family="Sarabun,sans-serif"
+              font-size="10">Silent Relay 1</text>
+
+            <rect x="288" y="28" width="80" height="52" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5" />
+            <text x="328" y="50" text-anchor="middle" fill="#5b21b6" font-family="Prompt,sans-serif" font-size="11.5"
+              font-weight="700">โหนด C</text>
+            <text x="328" y="66" text-anchor="middle" fill="#64748b" font-family="Sarabun,sans-serif"
+              font-size="10">Silent Relay 2</text>
+
+            <rect x="418" y="28" width="80" height="52" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5" />
+            <text x="458" y="50" text-anchor="middle" fill="#5b21b6" font-family="Prompt,sans-serif" font-size="11.5"
+              font-weight="700">โหนด D</text>
+            <text x="458" y="66" text-anchor="middle" fill="#64748b" font-family="Sarabun,sans-serif"
+              font-size="10">Silent Relay 3</text>
+
+            <rect x="548" y="28" width="114" height="52" rx="10" fill="#065f46" />
+            <text x="605" y="50" text-anchor="middle" fill="#a7f3d0" font-family="Prompt,sans-serif" font-size="12"
+              font-weight="700">โหนด E (ผู้รับ)</text>
+            <text x="605" y="67" text-anchor="middle" fill="#ecfdf5" font-family="Sarabun,sans-serif"
+              font-size="10.5">ถอดรหัส + ส่ง ACK</text>
+
+            <!-- Footer bar -->
+            <text x="340" y="104" text-anchor="middle" fill="#475569" font-family="Sarabun,sans-serif" font-size="11">🔒
+              โหนดกลางทาง (B, C, D) ส่งต่ออัตโนมัติสูงสุด 5 ทอด โดยไม่สามารถอ่านเนื้อหาหรือพิกัดลับภายในได้</text>
+          </svg>
+          <div class="diagram-caption">แผนภาพที่ 5.1 การส่งข้อความแชทส่วนตัวเข้ารหัสข้ามโหนดแบบ Multi-Hop Silent Relay
+          </div>
+        </div>
+
+        <h3>5.1 การเปิดเครือข่ายและใช้งานห้องแชทสาธารณะ (<code>#mesh</code>)</h3>
+        <ol class="steps">
+          <li>เข้าสู่หน้า <strong>แชทออฟไลน์ (Offline Mesh Chat)</strong> แล้วแตะเปิดสวิตช์เครือข่ายฉุกเฉิน</li>
+          <li>รอเรดาร์ค้นหาและเชื่อมต่ออุปกรณ์รอบตัว (เชื่อมต่อตรงได้สูงสุด <strong>3 โหนดต่อเครื่อง</strong>
+            และขยายต่อผ่านโหนดกลางได้ไกล <strong>5 ทอด</strong>)</li>
+          <li>ในห้อง <strong><code>#mesh</code> (แชทสาธารณะ)</strong> สามารถพิมพ์ข้อความ (รีเลย์ 3 ทอด), กดปุ่ม
+            <strong>🚨 SOS</strong> (รีเลย์ 5 ทอด), แชร์ <strong>📍 พิกัด GPS</strong>, ส่ง <strong>📷 รูปภาพ</strong>
+            หรือกดค้างปุ่ม <strong>🎙️ ไมโครโฟน</strong> เพื่อส่งเสียงสั้น *(หลังเข้ารหัสต้องไม่เกิน 32 KB)*
+          </li>
+          <li>แตะไอคอน <strong>📌 กระดานประกาศ (Notice Board)</strong> เพื่ออ่านหรือปักหมุดประกาศฉุกเฉิน (เช่น
+            จุดอพยพ/จุดแจกน้ำ) ซึ่งจะแพร่กระจายแบบ Epidemic Gossip ข้ามทุกโหนดที่เชื่อมต่อ</li>
+        </ol>
+
+        <h3>5.2 รายชื่อเพื่อน (<code>people</code>), แชทส่วนตัว E2EE และการยืนยันตัวตน QR Code</h3>
+        <ol class="steps">
+          <li>แตะไอคอนรายชื่อเพื่อนด้านบนเพื่อเปิดแท็บ <strong>people</strong> จะเห็นรายการโหนดแบ่งเป็น <span
+              class="badge green">🟢 Direct (1 Hop)</span>, <span class="badge purple">🟣 Relay (2–5 Hops)</span> และ
+            <span class="badge gray">⚪ Offline</span>
+          </li>
+          <li>แตะที่ชื่อเพื่อนเพื่อเปิดดู <strong>บัตรข้อมูลการแพทย์ ICE</strong> ที่ผ่านการยืนยันลายเซ็นดิจิทัล
+            <strong>XEdDSA</strong> แล้ว
+          </li>
+          <li>แตะปุ่ม <strong>แชท</strong> เพื่อเปิดห้องแชทส่วนตัวที่เข้ารหัส <strong>AES-256-CTR + X25519 ECDH +
+              HKDF-SHA256 + HMAC-SHA256 AEAD</strong> (ประวัติถูกบันทึกถาวรใน SQLite
+            เปิดดูย้อนหลังได้แม้ปิด-เปิดแอปใหม่)</li>
+          <li><strong>ยืนยันตัวตนป้องกันการแอบอ้าง:</strong> แตะไอคอน <strong>QR Code</strong> ด้านบน เพื่อแสดง QR
+            ของตนให้เพื่อนสแกน หรือสแกนของเพื่อน เมื่อยืนยันแล้วจะได้สถานะ <span class="badge cyan">🔒 VERIFIED</span>
+          </li>
+        </ol>
+
+        <div class="shot-grid">
+          <figure class="shot-card">
+            <img src="images/08_mesh_public_chat.png" alt="หน้าแชทสาธารณะ #mesh"
+              onerror="if(!this.dataset.svgFallback){this.dataset.svgFallback='1';this.src=this.src.replace(/\.png$/i,'.svg');}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+            <div class="shot-placeholder">
+              <div class="ph-icon">💬</div>
+              <strong>จุดวางภาพหน้าจอที่ 8</strong>
+              <span class="ph-file">images/08_mesh_public_chat.png</span>
+              <span class="ph-hint">ห้องแชทสาธารณะ #mesh แสดงสถานะสแกน/เชื่อมต่อและข้อความ</span>
+            </div>
+            <figcaption>รูปที่ 5.1 หน้าจอห้องแชทสาธารณะออฟไลน์ (#mesh)</figcaption>
+          </figure>
+          <figure class="shot-card">
+            <img src="images/09_mesh_people_list.png" alt="แท็บรายชื่อเพื่อน people"
+              onerror="if(!this.dataset.svgFallback){this.dataset.svgFallback='1';this.src=this.src.replace(/\.png$/i,'.svg');}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+            <div class="shot-placeholder">
+              <div class="ph-icon">📡</div>
+              <strong>จุดวางภาพหน้าจอที่ 9</strong>
+              <span class="ph-file">images/09_mesh_people_list.png</span>
+              <span class="ph-hint">แท็บ people แสดงโหนดต่อตรง (Direct) และโหนดรีเลย์ (Relay 2+ Hops)</span>
+            </div>
+            <figcaption>รูปที่ 5.2 รายชื่อโหนดเพื่อนบ้านในเครือข่าย Mesh</figcaption>
+          </figure>
+        </div>
+
+        <div class="shot-grid">
+          <figure class="shot-card">
+            <img src="images/10_mesh_private_e2ee.png" alt="ห้องแชทส่วนตัว E2EE"
+              onerror="if(!this.dataset.svgFallback){this.dataset.svgFallback='1';this.src=this.src.replace(/\.png$/i,'.svg');}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+            <div class="shot-placeholder">
+              <div class="ph-icon">🔐</div>
+              <strong>จุดวางภาพหน้าจอที่ 10</strong>
+              <span class="ph-file">images/10_mesh_private_e2ee.png</span>
+              <span class="ph-hint">ห้องแชทส่วนตัว E2EE แสดงแถบความปลอดภัยและสถานะ ✓ / ✓✓</span>
+            </div>
+            <figcaption>รูปที่ 5.3 ห้องแชทส่วนตัวเข้ารหัสแบบ E2EE</figcaption>
+          </figure>
+          <figure class="shot-card">
+            <img src="images/11_mesh_qr_verify.png" alt="หน้ายืนยันตัวตน QR Code"
+              onerror="if(!this.dataset.svgFallback){this.dataset.svgFallback='1';this.src=this.src.replace(/\.png$/i,'.svg');}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+            <div class="shot-placeholder">
+              <div class="ph-icon">📷</div>
+              <strong>จุดวางภาพหน้าจอที่ 11</strong>
+              <span class="ph-file">images/11_mesh_qr_verify.png</span>
+              <span class="ph-hint">หน้าแสดงและสแกน QR Code ยืนยัน Fingerprint ของโหนด</span>
+            </div>
+            <figcaption>รูปที่ 5.4 การยืนยันตัวตนเพื่อนผ่าน QR Code</figcaption>
+          </figure>
+        </div>
+
+        <h3>5.3 ระบบคนเดินสาร (Data Mule — Store-Carry-and-Forward)</h3>
+        <p>เมื่อเพื่อนปลายทางอยู่นอกระยะสัญญาณทั้งหมด (<strong>Offline</strong>) แต่รอบตัวคุณมีผู้ใช้คนอื่นเชื่อมต่ออยู่
+          ระบบจะเปิดโอกาสให้ฝากซองจดหมายเข้ารหัสติดตัวผู้ที่กำลังเดินผ่านพื้นที่อื่นไปส่งแทนได้:</p>
+
+        <!-- Diagram 2: Data Mule Workflow -->
+        <div class="diagram-box">
+          <svg width="100%" viewBox="0 0 680 120" xmlns="http://www.w3.org/2000/svg" role="img"
+            aria-label="Data Mule Workflow Diagram">
+            <defs>
+              <marker id="arrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6"
+                orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706" />
+              </marker>
+            </defs>
+            <line x1="146" y1="52" x2="188" y2="52" stroke="#d97706" stroke-width="2.5" marker-end="url(#arrowAmber)" />
+            <line x1="336" y1="52" x2="378" y2="52" stroke="#d97706" stroke-width="2.5" stroke-dasharray="6,3"
+              marker-end="url(#arrowAmber)" />
+            <line x1="516" y1="52" x2="554" y2="52" stroke="#059669" stroke-width="2.5" marker-end="url(#arrowAmber)" />
+
+            <rect x="16" y="24" width="130" height="56" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.5" />
+            <text x="81" y="47" text-anchor="middle" fill="#92400e" font-family="Prompt,sans-serif" font-size="11.5"
+              font-weight="700">1. ผู้ส่งฝากซอง E2EE</text>
+            <text x="81" y="65" text-anchor="middle" fill="#78350f" font-family="Sarabun,sans-serif"
+              font-size="10.5">เลือกคนเดินสาร 1–3 คน</text>
+
+            <rect x="194" y="24" width="142" height="56" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="1.5" />
+            <text x="265" y="47" text-anchor="middle" fill="#92400e" font-family="Prompt,sans-serif" font-size="11.5"
+              font-weight="700">2. หิ้วเดินทาง / ส่งต่อ</text>
+            <text x="265" y="65" text-anchor="middle" fill="#78350f" font-family="Sarabun,sans-serif"
+              font-size="10.5">เก็บในกระเป๋า (ต่อได้ 5 ทอด)</text>
+
+            <rect x="384" y="24" width="132" height="56" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="1.5" />
+            <text x="450" y="47" text-anchor="middle" fill="#065f46" font-family="Prompt,sans-serif" font-size="11.5"
+              font-weight="700">3. เดินพบผู้รับเป้าหมาย</text>
+            <text x="450" y="65" text-anchor="middle" fill="#047857" font-family="Sarabun,sans-serif"
+              font-size="10.5">ส่งมอบ + ถอดรหัสอัตโนมัติ</text>
+
+            <rect x="560" y="24" width="106" height="56" rx="10" fill="#0f172a" />
+            <text x="613" y="47" text-anchor="middle" fill="#4ade80" font-family="Prompt,sans-serif" font-size="11.5"
+              font-weight="700">4. ใบเสร็จยืนยัน</text>
+            <text x="613" y="65" text-anchor="middle" fill="#cbd5e1" font-family="Sarabun,sans-serif"
+              font-size="10.5">DELIVERY_RECEIPT</text>
+
+            <text x="340" y="104" text-anchor="middle" fill="#475569" font-family="Sarabun,sans-serif" font-size="11">🎒
+              ซองจดหมายหมดอายุใน 48 ชม. • ใบเสร็จส่งมอบเก็บถาวรใน SQLite นาน 3 วัน เพื่อแจ้งผู้ส่งและล้างสำเนาซ้ำ</text>
+          </svg>
+          <div class="diagram-caption">แผนภาพที่ 5.2 ขั้นตอนการทำงานของระบบคนเดินสาร (Data Mule Store-Carry-and-Forward)
+          </div>
+        </div>
+
+        <ol class="steps">
+          <li>พิมพ์ข้อความในห้องแชทส่วนตัวของเพื่อนที่ออฟไลน์แล้วกดส่ง หน้าต่างตัวเลือกจะปรากฏขึ้น:
+            <ul class="clean">
+              <li><strong>🎒 ฝากข้อความกับคนเดินสาร (Data Mule):</strong> เลือกเพื่อนบ้านที่เชื่อมต่ออยู่ได้ <strong>1–3
+                  คนพร้อมกัน</strong> ซองจะถูกเข้ารหัสแบบ Zero-Knowledge คนหิ้วไม่สามารถเปิดอ่านได้</li>
+              <li><strong>🕒 รอส่งเองเมื่อพบกัน (Direct Store &amp; Forward):</strong> เก็บไว้ในคิวเครื่องตนเอง (สูงสุด
+                72 ชม.) แล้วส่งทันทีที่เดินพบเป้าหมาย</li>
+            </ul>
+          </li>
+          <li><strong>ตรวจสอบกระเป๋าคนส่งสาร:</strong> แตะไอคอน <strong>🎒 กระเป๋า</strong>
+            ด้านบนหน้าแชทเพื่อดูซองที่เครื่องเราช่วยหิ้วอยู่, ดูจำนวนซองที่นำส่งสำเร็จแล้ว, เปิด-ปิดโหมดรับฝาก
+            หรือกดลบทิ้งซองที่ไม่ต้องการได้แบบเรียลไทม์</li>
+        </ol>
+
+        <div class="shot-grid single">
+          <figure class="shot-card">
+            <img src="images/12_data_mule_dispatch.png" alt="หน้าฝากข้อความคนเดินสารและกระเป๋าคนส่งสาร"
+              onerror="if(!this.dataset.svgFallback){this.dataset.svgFallback='1';this.src=this.src.replace(/\.png$/i,'.svg');}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+            <div class="shot-placeholder">
+              <div class="ph-icon">🎒</div>
+              <strong>จุดวางภาพหน้าจอที่ 12</strong>
+              <span class="ph-file">images/12_data_mule_dispatch.png</span>
+              <span class="ph-hint">หน้าต่างเลือกฝากข้อความกับคนเดินสาร หรือกระเป๋าคนส่งสาร (DataMuleBagSheet)</span>
+            </div>
+            <figcaption>รูปที่ 5.5 หน้าต่างฝากข้อความ Data Mule และกระเป๋าคนส่งสาร</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- ==================== CHAPTER 6 ==================== -->
+      <section class="chapter" id="ch6">
+        <div class="chapter-header">
+          <div class="chapter-num">6</div>
+          <div>
+            <h2>แผนที่ออฟไลน์และการนำทางไปยังสถานพยาบาล</h2>
+            <div class="chapter-sub">Offline GIS Map, Medical Facility Discovery &amp; Emergency Routing</div>
+          </div>
+        </div>
+
+        <p>แท็บ <strong>แผนที่ (Map)</strong> ช่วยค้นหาโรงพยาบาล คลินิก และร้านขายยารอบตัว
+          พร้อมแคชข้อมูลลงเครื่องเพื่อใช้งานต่อเนื่องเมื่อสัญญาณอินเทอร์เน็ตขาดหาย</p>
+
+        <ol class="steps">
+          <li><strong>ค้นหาและกรองสถานพยาบาล:</strong> ระบบดึงพิกัดสถานพยาบาลคู่ขนานจาก Longdo Map และ OpenStreetMap
+            Overpass สูงสุด 300 หมุด สามารถพิมพ์ค้นหาบนแถบด้านบน เลือกตัวกรองประเภท หรือเลื่อนแผนที่แล้วกดปุ่มลอย
+            <strong>"ค้นหาในบริเวณนี้"</strong>
+          </li>
+          <li><strong>สลับสไตล์แผนที่ 3 แบบ:</strong> กดปุ่มเลเยอร์ด้านขวาเพื่อสลับระหว่าง <strong>Dark Mode</strong>
+            (ถนอมแบต), <strong>Satellite Mode</strong> (ดาวเทียม) และ <strong>Traffic Mode</strong>
+            (ดูเส้นสีจราจรและจุดอุบัติเหตุ)</li>
+          <li><strong>ดาวน์โหลดแผนที่ออฟไลน์ล่วงหน้า:</strong> ขณะมีอินเทอร์เน็ต
+            แตะปุ่มดาวน์โหลดแผนที่เพื่อเก็บแผ่นแผนที่ (Zoom 12–16 รัศมี ~2 กม.) ลงเครื่องไว้ล่วงหน้า ระบบบันทึกแบบ
+            Atomic ป้องกันไฟล์เสียและเปิดดูได้ทันทีเมื่อออฟไลน์</li>
+          <li><strong>เปิดการนำทาง (Navigation):</strong> แตะหมุดสถานพยาบาลแล้วกด <strong>นำทาง</strong>
+            <ul class="clean">
+              <li><em>เมื่อออนไลน์:</em> คำนวณเส้นทางขับขี่จริงผ่าน OSRM พร้อมปุ่มดูคำแนะนำการเลี้ยวทีละแยก
+                และปุ่มเปิดต่อใน <strong>Google Maps</strong></li>
+              <li><em>เมื่อออฟไลน์:</em> คำนวณเส้นทางแนวตรง (<strong>Direct-line Bearing</strong>)
+                พร้อมประมาณระยะทางและเวลาเดินเท้าโดยอัตโนมัติ</li>
+            </ul>
+          </li>
+        </ol>
+
+        <div class="shot-grid">
+          <figure class="shot-card">
+            <img src="images/13_offline_map.png" alt="หน้าแผนที่ออฟไลน์และหมุดสถานพยาบาล"
+              onerror="if(!this.dataset.svgFallback){this.dataset.svgFallback='1';this.src=this.src.replace(/\.png$/i,'.svg');}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+            <div class="shot-placeholder">
+              <div class="ph-icon">🗺️</div>
+              <strong>จุดวางภาพหน้าจอที่ 13</strong>
+              <span class="ph-file">images/13_offline_map.png</span>
+              <span class="ph-hint">แท็บแผนที่ แสดงหมุดโรงพยาบาล/ร้านยา แถบค้นหา และปุ่มเครื่องมือขวา</span>
+            </div>
+            <figcaption>รูปที่ 6.1 หน้าจอแผนที่และการค้นหาสถานพยาบาลใกล้เคียง</figcaption>
+          </figure>
+          <figure class="shot-card">
+            <img src="images/14_map_navigation.png" alt="หน้าแผนที่ขณะนำทาง"
+              onerror="if(!this.dataset.svgFallback){this.dataset.svgFallback='1';this.src=this.src.replace(/\.png$/i,'.svg');}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+            <div class="shot-placeholder">
+              <div class="ph-icon">🧭</div>
+              <strong>จุดวางภาพหน้าจอที่ 14</strong>
+              <span class="ph-file">images/14_map_navigation.png</span>
+              <span class="ph-hint">หน้าแผนที่ขณะแสดงเส้นทางนำทางและรายละเอียดสถานพยาบาล</span>
+            </div>
+            <figcaption>รูปที่ 6.2 การแสดงเส้นทางนำทางและข้อมูลสถานพยาบาล</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- ==================== CHAPTER 7 ==================== -->
+      <section class="chapter" id="ch7">
+        <div class="chapter-header">
+          <div class="chapter-num">7</div>
+          <div>
+            <h2>คู่มือปฐมพยาบาลออฟไลน์ (First Aid &amp; CPR)</h2>
+            <div class="chapter-sub">100% Offline First Aid Guide, Bilingual TTS &amp; 110 BPM CPR Metronome</div>
+          </div>
+        </div>
+
+        <p>แท็บ <strong>ปฐมพยาบาล (First Aid)</strong> บรรจุคลังความรู้การช่วยชีวิตไว้ภายในเครื่องครบ <strong>12
+            หัวข้อ</strong> ใช้งานได้ทันทีโดยไม่ต้องเชื่อมต่ออินเทอร์เน็ต:</p>
+
+        <div class="topic-grid">
+          <div class="topic-pill">1. การทำ CPR (ปั๊มหัวใจ)</div>
+          <div class="topic-pill">2. สำลัก / อาหารติดคอ</div>
+          <div class="topic-pill">3. เลือดออก / บาดแผล</div>
+          <div class="topic-pill">4. แผลไฟไหม้ / น้ำร้อนลวก</div>
+          <div class="topic-pill">5. กระดูกหัก / เคลื่อน</div>
+          <div class="topic-pill">6. การช่วยคนจมน้ำ</div>
+          <div class="topic-pill">7. งูกัด / สัตว์มีพิษ</div>
+          <div class="topic-pill">8. ภาวะช็อก (Shock)</div>
+          <div class="topic-pill">9. โรคลมแดด (Heatstroke)</div>
+          <div class="topic-pill">10. ไฟฟ้าดูด</div>
+          <div class="topic-pill">11. ได้รับสารพิษ</div>
+          <div class="topic-pill">12. อาการแพ้รุนแรง</div>
+        </div>
+
+        <h3>วิธีใช้งานในเหตุฉุกเฉิน</h3>
+        <ol class="steps">
+          <li>เลือกหัวข้ออาการบาดเจ็บที่พบ ระบบจะแสดงระดับความเร่งด่วน ขั้นตอนปฏิบัติพร้อมภาพประกอบ และรายการ
+            <strong>สิ่งที่ควรทำ / ข้อห้าม</strong>
+          </li>
+          <li><strong>เปิดเสียงบรรยายนำทาง (TTS Voice Guide):</strong> แตะปุ่มลำโพงให้แอปอ่านขั้นตอนออกเสียง
+            เพื่อให้คุณลงมือช่วยเหลือผู้ป่วยได้โดยไม่ต้องจับหน้าจอ ปรับความเร็วเสียงได้ <code>0.7x / 1.0x / 1.3x</code>
+            และสลับภาษาด่วน <code>[ TH | EN ]</code> ได้ทันที</li>
+          <li><strong>ช่วยนับจังหวะ CPR:</strong> ในหัวข้อ CPR มีภาพจำลองและจังหวะชีพจร <strong>110 BPM</strong>
+            ช่วยคุมความเร็วการกดหน้าอก พร้อมปุ่มลัดโทร <strong>1669</strong></li>
+        </ol>
+
+        <div class="shot-grid single">
+          <figure class="shot-card">
+            <img src="images/15_first_aid_cpr.png" alt="หน้าคู่มือปฐมพยาบาล CPR"
+              onerror="if(!this.dataset.svgFallback){this.dataset.svgFallback='1';this.src=this.src.replace(/\.png$/i,'.svg');}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+            <div class="shot-placeholder">
+              <div class="ph-icon">🩺</div>
+              <strong>จุดวางภาพหน้าจอที่ 15</strong>
+              <span class="ph-file">images/15_first_aid_cpr.png</span>
+              <span class="ph-hint">หน้ารายละเอียดการทำ CPR แสดงจังหวะ 110 BPM ปุ่มเสียง TTS และปุ่มโทร 1669</span>
+            </div>
+            <figcaption>รูปที่ 7.1 คู่มือปฐมพยาบาลการทำ CPR พร้อมเสียงอ่าน TTS</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- ==================== CHAPTER 8 ==================== -->
+      <section class="chapter" id="ch8">
+        <div class="chapter-header">
+          <div class="chapter-num">8</div>
+          <div>
+            <h2>เครื่องมือยังชีพและบันทึกเส้นทางเดินป่า</h2>
+            <div class="chapter-sub">Survival Tools (Compass, SOS Morse, Siren) &amp; Hike Backtrack Dashboard</div>
+          </div>
+        </div>
+
+        <p>เปิดหน้า <strong>เครื่องมือยังชีพ (Survival Tools)</strong> จากหน้าหลัก
+          เพื่อใช้เครื่องมือฮาร์ดแวร์ช่วยเอาชีวิตรอดในพื้นที่อับสัญญาณ:</p>
+
+        <div class="card-grid">
+          <div class="mini-card">
+            <h4>🧭 เข็มทิศดิจิทัล &amp; พิกัด GPS</h4>
+            <p>อ่านทิศทางองศาแบบเรียลไทม์จากเซนเซอร์ Magnetometer
+              พร้อมตรวจสอบความพร้อมของฮาร์ดแวร์และสิทธิ์ตำแหน่งอัตโนมัติ</p>
+          </div>
+          <div class="mini-card">
+            <h4>🔦 ไฟฉายรหัสมอร์ส SOS &amp; Strobe</h4>
+            <p>เปิดไฟฉายปกติ ไฟกะพริบ หรือส่งสัญญาณไฟรหัสมอร์ส <code>... --- ...</code> (SOS)
+              สำหรับขอความช่วยเหลือในเวลากลางคืน</p>
+          </div>
+          <div class="mini-card">
+            <h4>📢 เสียงไซเรนความถี่สูง</h4>
+            <p>เปิดเสียงไซเรนเตือนภัยดังต่อเนื่องเพื่อระบุตำแหน่งให้ทีมค้นหาได้ยินแม้ไม่สามารถตะโกนขอความช่วยเหลือได้
+            </p>
+          </div>
+          <div class="mini-card">
+            <h4>🥾 บันทึกเส้นทางเดินป่า (Hike Dashboard)</h4>
+            <p>บันทึกระยะทาง ความเร็ว เวลา และเส้นทางเดินป่าแบบออฟไลน์ พร้อมโหมด <strong>นำทางย้อนรอย
+                (Backtrack)</strong> กลับสู่จุดเริ่มต้น</p>
+          </div>
+        </div>
+
+        <div class="shot-grid single">
+          <figure class="shot-card">
+            <img src="images/16_survival_hike.png" alt="หน้า Survival Tools และ Hike Dashboard"
+              onerror="if(!this.dataset.svgFallback){this.dataset.svgFallback='1';this.src=this.src.replace(/\.png$/i,'.svg');}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+            <div class="shot-placeholder">
+              <div class="ph-icon">🧭</div>
+              <strong>จุดวางภาพหน้าจอที่ 16</strong>
+              <span class="ph-file">images/16_survival_hike.png</span>
+              <span class="ph-hint">หน้า Survival Tools (เข็มทิศ/ไฟฉาย SOS/ไซเรน) หรือหน้า Hike Dashboard</span>
+            </div>
+            <figcaption>รูปที่ 8.1 เครื่องมือเอาชีวิตรอดและแผงควบคุมการเดินป่า</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- ==================== CHAPTER 9 ==================== -->
+      <section class="chapter" id="ch9">
+        <div class="chapter-header">
+          <div class="chapter-num">9</div>
+          <div>
+            <h2>ตารางความหมายสัญลักษณ์และการแก้ไขปัญหาเบื้องต้น</h2>
+            <div class="chapter-sub">Status Legend, Troubleshooting &amp; Frequently Asked Questions</div>
+          </div>
+        </div>
+
+        <h3>9.1 ความหมายของสัญลักษณ์และสถานะในระบบ Mesh &amp; Data Mule</h3>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:28%;">สัญลักษณ์ / สถานะ</th>
+              <th>คำอธิบายความหมาย</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="badge green">🟢 Direct (1 Hop)</span></td>
+              <td>เชื่อมต่อ Bluetooth / Wi-Fi Direct กับอุปกรณ์นี้โดยตรง</td>
+            </tr>
+            <tr>
+              <td><span class="badge purple">🟣 Relay (2–5 Hops)</span></td>
+              <td>เชื่อมต่อผ่านโหนดกลางทางแบบ Multi-Hop (แชทส่วนตัวเข้ารหัส E2EE ตลอดทาง)</td>
+            </tr>
+            <tr>
+              <td><span class="badge gray">⚪ Offline</span></td>
+              <td>อยู่นอกระยะการเชื่อมต่อในขณะนี้ (ยังฝากคิวรอส่งหรือฝากคนเดินสารได้)</td>
+            </tr>
+            <tr>
+              <td><span class="badge cyan">⏳ SENDING</span></td>
+              <td>กำลังส่งแพ็กเก็ตเข้าสู่เครือข่าย Mesh</td>
+            </tr>
+            <tr>
+              <td><span class="badge amber">🕒 PENDING</span></td>
+              <td>บันทึกในคิวออฟไลน์ของเครื่องตัวเองแล้ว รอส่งอัตโนมัติเมื่อเข้าใกล้เป้าหมาย</td>
+            </tr>
+            <tr>
+              <td><span class="badge amber">🎒 MULE_CARRIED</span></td>
+              <td>ฝากซองจดหมายเข้ารหัสไว้กับคนเดินสาร (Data Mule) เรียบร้อยแล้ว</td>
+            </tr>
+            <tr>
+              <td><span class="badge green">✓ DELIVERED</span></td>
+              <td>ส่งข้อความถึงเครื่องผู้รับปลายทางสำเร็จแล้ว</td>
+            </tr>
+            <tr>
+              <td><span class="badge green">✓✓ READ</span></td>
+              <td>ผู้รับปลายทางเปิดอ่านข้อความแล้ว</td>
+            </tr>
+            <tr>
+              <td><span class="badge cyan">🔒 VERIFIED</span></td>
+              <td>ยืนยันตัวตน Fingerprint ผ่าน QR Code แล้ว ปลอดภัยจากการปลอมตัว</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>9.2 การแก้ไขปัญหาเบื้องต้น (Troubleshooting &amp; FAQ)</h3>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:27%;">ปัญหาที่พบ</th>
+              <th style="width:31%;">สาเหตุที่เป็นไปได้</th>
+              <th>วิธีแก้ไข</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>สแกนหาเครื่องเพื่อนไม่เจอในแชทออฟไลน์</strong></td>
+              <td>ปิด GPS/Wi-Fi หรือยังไม่อนุญาตสิทธิ์ <code>Nearby Devices</code> / <code>Bluetooth Advertise</code>
+              </td>
+              <td>เปิด <strong>Bluetooth + GPS + Wi-Fi</strong> ทั้งสองเครื่อง ตรวจสิทธิ์แอปในการตั้งค่า แล้วกดปุ่ม
+                <strong>รีเฟรชสแกน (Force Rescan)</strong>
+              </td>
+            </tr>
+            <tr>
+              <td><strong>ส่งแชทส่วนตัวขึ้นแจ้งเตือน Fail Closed</strong></td>
+              <td>เครื่องยังไม่มี X25519 Public Key ของผู้รับ (ยังไม่เคยเจอกันใน Mesh)</td>
+              <td>ให้เชื่อมต่อพบกันในเครือข่าย Mesh อย่างน้อย 1 ครั้ง หรือสแกน QR Code เพื่อแลกเปลี่ยนคีย์ก่อนส่ง</td>
+            </tr>
+            <tr>
+              <td><strong>ส่งรูปภาพหรือเสียงไม่ผ่าน</strong></td>
+              <td>ขนาดแพ็กเก็ตหลังเข้ารหัส E2EE เกินเพดาน <strong>32 KB</strong> ของคลื่น BLE Mesh</td>
+              <td>ลดความละเอียดรูปภาพ หรืออัดคลิปเสียงให้สั้นลง (แนะนำไม่เกิน 4–5 วินาที)</td>
+            </tr>
+            <tr>
+              <td><strong>แผนที่ออฟไลน์ไม่ขึ้นในจุดอับสัญญาณ</strong></td>
+              <td>ยังไม่ได้ดาวน์โหลดแผนที่บริเวณนั้นไว้ล่วงหน้า หรือออกนอกรัศมี 2 กม.</td>
+              <td>กดปุ่มดาวน์โหลดแผนที่ออฟไลน์ล่วงหน้าในบริเวณที่จะเดินทางขณะยังมีอินเทอร์เน็ต</td>
+            </tr>
+            <tr>
+              <td><strong>เข็มทิศดิจิทัลไม่หมุน</strong></td>
+              <td>อุปกรณ์ไม่มีเซนเซอร์ Magnetometer หรือยังไม่อนุญาตสิทธิ์ Location</td>
+              <td>ตรวจสิทธิ์ตำแหน่งที่ตั้ง และแกว่งสมาร์ตโฟนเป็นรูปเลข 8 (∞) เพื่อปรับเทียบเข็มทิศ</td>
+            </tr>
+            <tr>
+              <td><strong>Safety Check-in ไม่เปิด SMS</strong></td>
+              <td>ยังไม่ได้บันทึกเบอร์ผู้ติดต่อฉุกเฉินในระบบ</td>
+              <td>เพิ่มรายชื่อผู้ติดต่อฉุกเฉินอย่างน้อย 1 รายชื่อในหน้า <strong>Emergency Contacts</strong>
+                ก่อนเริ่มใช้งาน</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="doc-footer">
+          <span>BANTAWAN — System User Manual (v1.0.0)</span>
+          <span>สาขาวิชาวิศวกรรมคอมพิวเตอร์ คณะวิศวกรรมศาสตร์ มทร.ศรีวิชัย</span>
+        </div>
+      </section>
+
+    </div>
+  </div>
+</body>
+
+</html>

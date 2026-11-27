@@ -370,6 +370,44 @@ class NearbyService extends ChangeNotifier {
   /// 📜 ชุดบันทึกไอดีซองจดหมายคนเดินสารที่ส่งมอบถึงมือผู้รับแล้ว เพื่อรอแจ้งใบเสร็จให้ผู้ส่งต้นทาง
   final Set<String> _deliveredMuleReceipts = {};
 
+  /// 🛡️ แคชกันยิง Data Mule ซ้ำทุก 6 วินาทีในเซสชันเชื่อมต่อเดียวกัน (Anti-Relay Storm)
+  /// บันทึก peerNodeId -> Set ของ envelopeId ที่ส่ง MULE_RELAY / DELIVERY_RECEIPT ให้แล้ว
+  final Map<String, Set<String>> _relayedMuleEnvelopesToPeer = {};
+  final Map<String, Set<String>> _sentMuleReceiptsToPeer = {};
+
+  /// ⏱️ หน่วงเวลารอบการส่งมอบตรง (DELIVER) ต่อคู่ (peerNodeId::envelopeId) ป้องกันการยิงซ้ำถี่ทุก 6 วิ
+  final Map<String, DateTime> _lastMuleDeliverAttempt = {};
+  static const Duration _muleDeliverRetryCooldown = Duration(seconds: 15);
+
+  @visibleForTesting
+  bool shouldRelayMuleToPeer(String peerNodeId, String envelopeId) {
+    final sentSet = _relayedMuleEnvelopesToPeer[peerNodeId];
+    return sentSet == null || !sentSet.contains(envelopeId);
+  }
+
+  @visibleForTesting
+  void recordMuleRelayedToPeer(String peerNodeId, String envelopeId) {
+    _relayedMuleEnvelopesToPeer.putIfAbsent(peerNodeId, () => <String>{}).add(envelopeId);
+  }
+
+  @visibleForTesting
+  bool shouldSendMuleReceiptToPeer(String peerNodeId, String envelopeId) {
+    final sentSet = _sentMuleReceiptsToPeer[peerNodeId];
+    return sentSet == null || !sentSet.contains(envelopeId);
+  }
+
+  @visibleForTesting
+  void recordMuleReceiptSentToPeer(String peerNodeId, String envelopeId) {
+    _sentMuleReceiptsToPeer.putIfAbsent(peerNodeId, () => <String>{}).add(envelopeId);
+  }
+
+  @visibleForTesting
+  void clearMuleSyncCacheForPeer(String peerNodeId) {
+    _relayedMuleEnvelopesToPeer.remove(peerNodeId);
+    _sentMuleReceiptsToPeer.remove(peerNodeId);
+    _lastMuleDeliverAttempt.removeWhere((k, _) => k.startsWith('$peerNodeId::'));
+  }
+
   DateTime? _lastForceRescanTime;
 
   /// ⏱️ ขีดจำกัดเวลาเงียบเพื่อพิจารณาว่าสายเชื่อมต่อเดิมขาดจริง (Stale Link Timeout)
@@ -769,22 +807,63 @@ class NearbyService extends ChangeNotifier {
     await IdentityService.instance.init();
     await updateProfileInfo();
 
-    // 📦 โหลดประวัติข้อความแชทสาธารณะล่าสุดจากฐานข้อมูล SQLite (ควบคุมขนาด Memory ไม่ให้บวม)
-    final storedMessages =
-        await ChatDatabaseHelper.instance.getPublicMessages(limit: 100);
-    if (storedMessages.isNotEmpty) {
-      messages = storedMessages;
-      notifyListeners();
-    }
-
-    // 🧹 ลบข้อความสาธารณะที่เก่าเกิน 24 ชั่วโมง และข้อความออฟไลน์/แพ็กเก็ตที่หมดอายุ
+    // 🧹 ลบข้อความสาธารณะที่เก่าเกิน 24 ชั่วโมง และข้อความออฟไลน์/แพ็กเก็ตที่หมดอายุก่อนโหลดขึ้น RAM
     await ChatDatabaseHelper.instance.purgeExpiredPublicMessages();
     ChatDatabaseHelper.instance.purgeExpiredPending();
     ChatDatabaseHelper.instance.purgeExpiredProcessedPackets();
     await ChatDatabaseHelper.instance.purgeExpiredNotices();
     await loadNotices();
     await ChatDatabaseHelper.instance.purgeExpiredMuleEnvelopes();
+    await ChatDatabaseHelper.instance.purgeExpiredMuleReceipts();
     await loadCarriedEnvelopes();
+    final persistedReceipts = await ChatDatabaseHelper.instance.getActiveMuleReceipts();
+    _deliveredMuleReceipts.addAll(persistedReceipts);
+
+    // 📦 โหลดประวัติข้อความล่าสุดทั้งแชทสาธารณะและแชทส่วนตัวจากฐานข้อมูล SQLite (ควบคุมขนาด Memory)
+    final storedMessages = await ChatDatabaseHelper.instance.getRecentMessages(
+      publicLimit: 100,
+      privateLimit: 300,
+    );
+    if (storedMessages.isNotEmpty) {
+      mergeLoadedMessages(storedMessages);
+      notifyListeners();
+    }
+  }
+
+  /// 📖 โหลดประวัติแชทส่วนตัวของคู่สนทนาเฉพาะห้องจาก SQLite เข้าสู่ RAM (สำหรับข้อความเก่ากว่าโควตาตอนเปิดแอป)
+  Future<void> loadPrivateConversationHistory(
+    String peerId, {
+    int limit = 200,
+  }) async {
+    final stored = await ChatDatabaseHelper.instance.getMessagesByConversation(
+      'PEER_$peerId',
+      limit: limit,
+    );
+    if (stored.isNotEmpty) {
+      final changed = mergeLoadedMessages(stored);
+      if (changed) {
+        notifyListeners();
+      }
+    }
+  }
+
+  /// 🧩 รวมข้อความที่โหลดจาก SQLite เข้ากับ `messages` ใน RAM โดยไม่ให้ซ้ำซ้อนและเรียงเวลาใหม่สุดขึ้นก่อน
+  @visibleForTesting
+  bool mergeLoadedMessages(List<NearbyMessage> loaded) {
+    if (loaded.isEmpty) return false;
+    final existingIds = messages.map((m) => m.id).toSet();
+    bool addedAny = false;
+    for (final msg in loaded) {
+      if (!existingIds.contains(msg.id)) {
+        messages.add(msg);
+        existingIds.add(msg.id);
+        addedAny = true;
+      }
+    }
+    if (addedAny) {
+      messages.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    }
+    return addedAny;
   }
 
   /// 🏷️ สร้างนามเรียกขานฉุกเฉินตามด้วยตัวเลข (เช่น "Survivor #1234")
@@ -918,6 +997,7 @@ class NearbyService extends ChangeNotifier {
 
     bool bluetoothGranted =
         (statuses[Permission.bluetoothScan]?.isGranted ?? true) &&
+        (statuses[Permission.bluetoothAdvertise]?.isGranted ?? true) &&
         (statuses[Permission.bluetoothConnect]?.isGranted ?? true);
 
     return isLocationGranted && bluetoothGranted;
@@ -1380,24 +1460,32 @@ class NearbyService extends ChangeNotifier {
     _endpointLastActivity.remove(endpointId);
     connectedDevices.remove(endpointId);
 
-    // 1. บันทึกและปรับสถานะโหนดที่เคยต่อตรงผ่าน endpoint นี้เป็น Offline (hopCount = 99)
+    // 1. บันทึกและปรับสถานะโหนดที่เคยต่อตรง หรือพึ่งพาเส้นทางผ่าน endpoint นี้เป็น Offline (hopCount = 99)
     final lostPeerIds = <String>[];
     for (final entry in discoveredMeshPeers.entries.toList()) {
-      if (entry.value.directEndpoint == endpointId) {
+      final peer = entry.value;
+      final isDirectOnLostEndpoint = peer.directEndpoint == endpointId;
+      final isRelayedViaLostEndpoint = !isDirectOnLostEndpoint &&
+          _reversePathTable[entry.key] == endpointId &&
+          (peer.directEndpoint == null || !connectedDevices.containsKey(peer.directEndpoint));
+      if (isDirectOnLostEndpoint || isRelayedViaLostEndpoint) {
         lostPeerIds.add(entry.key);
-        discoveredMeshPeers[entry.key] = entry.value.copyWith(
+        discoveredMeshPeers[entry.key] = peer.copyWith(
           hopCount: 99,
-          directEndpoint: null,
+          clearDirectEndpoint: true,
           lastSeen: DateTime.fromMillisecondsSinceEpoch(0),
         );
       }
     }
     _reversePathTable.removeWhere((_, endpoint) => endpoint == endpointId);
+    for (final lostId in lostPeerIds) {
+      clearMuleSyncCacheForPeer(lostId);
+    }
     debugPrint('[Nearby $source] 🔌 Disconnected: $endpointId (Lost peers: ${lostPeerIds.join(', ')})');
     notifyListeners();
 
     // ☠️ Route Poisoning (Disconnect Tombstone): ส่งแจ้งเพื่อนบ้านที่เหลือว่าโหนดเหล่านี้หลุดแล้ว
-    // ป้องกัน Count-to-Infinity หรือการสะท้อนกลับมาเป็น Hop 3 จากเพื่อนบ้าน (Phantom Echo)
+    // ป้องกัน Count-to-Infinity หรือการสะท้อนกลับมาเป็น Hop 3+ จากเพื่อนบ้าน (Phantom Echo)
     if (lostPeerIds.isNotEmpty && connectedDevices.isNotEmpty) {
       for (final lostId in lostPeerIds) {
         final poisonMsg = NearbyMessage(
@@ -1407,7 +1495,7 @@ class NearbyService extends ChangeNotifier {
           timestamp: DateTime.now(),
           isPeerAnnounce: true,
           hopCount: 99,
-          ttl: 3,
+          ttl: 5, // ครอบคลุมรัศมี 5-hop Mesh Discovery
           isRelayed: true,
         );
         _processedMessageIds.add(poisonMsg.id);
@@ -1642,6 +1730,9 @@ class NearbyService extends ChangeNotifier {
     _pendingPeerNames.clear();
     _failedConnectionCooldowns.clear();
     _endpointLastActivity.clear();
+    _relayedMuleEnvelopesToPeer.clear();
+    _sentMuleReceiptsToPeer.clear();
+    _lastMuleDeliverAttempt.clear();
     connectedDevices.clear();
     discoveredMeshPeers.clear();
     _processedMessageIds.clear();
@@ -1865,14 +1956,20 @@ class NearbyService extends ChangeNotifier {
               final targetIndex = messages.indexWhere(
                 (m) => m.id == msg.ackMessageId,
               );
+              final newStatus = msg.ackType == 'READ' ? 'READ' : 'DELIVERED';
               if (targetIndex != -1) {
                 final old = messages[targetIndex];
-                final newStatus = msg.ackType == 'READ' ? 'READ' : 'DELIVERED';
                 if (old.status != 'READ') {
                   messages[targetIndex] = old.copyWith(status: newStatus);
                   ChatDatabaseHelper.instance.updateMessageStatus(old.id, newStatus);
                   notifyListeners(); // แจ้งเตือน UI ให้เปลี่ยนไอคอนติ๊กถูก
                 }
+              } else if (msg.ackType != 'TRACE_ACK') {
+                // อัปเดตใน SQLite ด้วย กรณีข้อความเก่าไม่ได้อยู่ใน RAM ขณะนี้
+                ChatDatabaseHelper.instance.updateMessageStatus(
+                  msg.ackMessageId!,
+                  newStatus,
+                );
               }
 
               // Multi-hop Reverse Path ACK Routing: ส่งต่อแพ็กเก็ต ACK ย้อนกลับแบบ Unicast Direct
@@ -2111,20 +2208,50 @@ class NearbyService extends ChangeNotifier {
   Future<void> _handlePeerAnnounce(NearbyMessage msg, String fromEndpointId) async {
     if (msg.senderId == nodeId || msg.senderId == deviceName) return; // ไม่ประมวลผลประกาศของตนเอง
 
-    // ☠️ Route Poisoning Interception: หากเป็นแพ็กเก็ตแจ้งว่าโหนดหลุด ให้ปรับสถานะโหนดนั้นเป็น Offline ทันที
+    // ☠️ Route Poisoning Interception: หากเป็นแพ็กเก็ตแจ้งว่าโหนดหลุด ให้ปรับสถานะและส่งต่อข้ามหลายทอดตาม TTL
     if (msg.content == 'PEER_UNREACHABLE' || msg.hopCount >= 99) {
-      if (discoveredMeshPeers.containsKey(msg.senderId)) {
-        final existing = discoveredMeshPeers[msg.senderId]!;
-        final hasActiveDirect = existing.directEndpoint != null && connectedDevices.containsKey(existing.directEndpoint);
-        if (!hasActiveDirect) {
-          discoveredMeshPeers[msg.senderId] = existing.copyWith(
-            hopCount: 99,
-            directEndpoint: null,
-            lastSeen: DateTime.fromMillisecondsSinceEpoch(0),
-          );
-          _reversePathTable.remove(msg.senderId);
-          debugPrint('[PEER UNREACHABLE] 🔌 Peer ${msg.senderId} marked offline via Route Poisoning.');
-          notifyListeners();
+      final existing = discoveredMeshPeers[msg.senderId];
+      final hasActiveDirect = existing != null &&
+          existing.directEndpoint != null &&
+          connectedDevices.containsKey(existing.directEndpoint);
+      if (hasActiveDirect) {
+        // เครื่องเรายังต่อตรงกับโหนดนี้อยู่จริง ไม่ต้องมาร์กออฟไลน์และไม่ส่งต่อข่าวหลุดที่คลาดเคลื่อน
+        return;
+      }
+
+      final currentRouteEp = _reversePathTable[msg.senderId];
+      final hasAlternateRoute = currentRouteEp != null &&
+          currentRouteEp != fromEndpointId &&
+          connectedDevices.containsKey(currentRouteEp);
+
+      if (existing != null && !hasAlternateRoute) {
+        discoveredMeshPeers[msg.senderId] = existing.copyWith(
+          hopCount: 99,
+          clearDirectEndpoint: true,
+          lastSeen: DateTime.fromMillisecondsSinceEpoch(0),
+        );
+        _reversePathTable.remove(msg.senderId);
+        debugPrint('[PEER UNREACHABLE] 🔌 Peer ${msg.senderId} marked offline via Route Poisoning.');
+        notifyListeners();
+      }
+
+      // 🔄 Multi-Hop Route Poisoning Relay: ส่งต่อ PEER_UNREACHABLE ข้ามทอดให้โหนดห่างไกลรู้ตัวทันที
+      final effectiveTtl = min(msg.ttl, 5);
+      if (!hasAlternateRoute && effectiveTtl > 1) {
+        final relayedPoison = msg.copyWith(
+          ttl: effectiveTtl - 1,
+          hopCount: 99,
+          isRelayed: true,
+        );
+        final poisonBytes = utf8.encode(jsonEncode(relayedPoison.toJson()));
+        for (final otherEndpointId in connectedDevices.keys.toList()) {
+          if (otherEndpointId != fromEndpointId) {
+            try {
+              await Nearby().sendBytesPayload(otherEndpointId, poisonBytes);
+            } catch (e) {
+              debugPrint('[PEER UNREACHABLE RELAY] Error forwarding to $otherEndpointId: $e');
+            }
+          }
         }
       }
       return;
@@ -2680,10 +2807,24 @@ class NearbyService extends ChangeNotifier {
     return targetNodeId;
   }
 
+  /// 🧭 ตรวจสอบว่าข้อความส่วนตัวถึงปลายทางควรถูกฝากลงคิวออฟไลน์ (`pending_messages`) หรือส่งสดผ่าน Mesh
+  /// คืนค่า `true` เมื่อบังคับฝากคิว, ไม่มีอุปกรณ์เชื่อมต่อรอบตัว, หรือเป้าหมายออฟไลน์/พ้นระยะ Mesh
+  @visibleForTesting
+  bool shouldQueuePrivateMessageOffline(
+    String targetNodeId, {
+    bool forceQueueOffline = false,
+  }) {
+    if (forceQueueOffline || connectedDevices.isEmpty) return true;
+    final targetPeer = discoveredMeshPeers[targetNodeId];
+    if (targetPeer == null) return true;
+    return getPeerConnectionStatus(targetPeer) == PeerConnectionStatus.offline;
+  }
+
   Future<String?> sendPrivateMessage({
     required String recipientId,
     required String recipientName,
     required String content,
+    bool forceQueueOffline = false,
   }) async {
     final rateLimitError = checkRateLimit(type: 'TEXT', content: content);
     if (rateLimitError != null) {
@@ -2701,8 +2842,10 @@ class NearbyService extends ChangeNotifier {
 
       // ตรวจสอบว่าเป้าหมายออนไลน์อยู่ในโครงข่ายปัจจุบันหรือไม่
       final targetPeer = discoveredMeshPeers[targetNodeId];
-      final isTargetOnline = targetPeer != null &&
-          getPeerConnectionStatus(targetPeer) != PeerConnectionStatus.offline;
+      final shouldQueueOffline = shouldQueuePrivateMessageOffline(
+        targetNodeId,
+        forceQueueOffline: forceQueueOffline,
+      );
 
       // 1. แพ็กรวมข้อมูลลับเฉพาะ (Inner Private Payload) ลง JSON
       final innerPayload = jsonEncode({
@@ -2733,10 +2876,10 @@ class NearbyService extends ChangeNotifier {
       final jsonStr = jsonEncode(msg.toJson());
       final bytes = utf8.encode(jsonStr);
 
-      // 🛑 กรณีปลายทางออฟไลน์และไม่มีอุปกรณ์ใดเชื่อมต่ออยู่เลยรอบตัว (เครือข่ายออฟไลน์โดยสิ้นเชิง):
+      // 🛑 กรณีปลายทางออฟไลน์/พ้นระยะ Mesh หรือผู้ใช้เลือกฝากคิวรอส่งเอง:
       // บันทึกลงตาราง pending_messages ทันที เพื่อรอส่งอัตโนมัติเมื่อพบกัน (Direct Store-and-Forward)
-      if (connectedDevices.isEmpty || (!isTargetOnline && targetPeer == null)) {
-        debugPrint('[PrivateMsg] 📤 Target $targetNodeId is offline and no mesh neighbors — queuing message ${msg.id} in pending_messages.');
+      if (shouldQueueOffline) {
+        debugPrint('[PrivateMsg] 📤 Target $targetNodeId is offline/queued — storing message ${msg.id} in pending_messages.');
         await ChatDatabaseHelper.instance.insertPendingMessage(
           id: msg.id,
           recipientNodeId: targetNodeId,
@@ -2771,7 +2914,9 @@ class NearbyService extends ChangeNotifier {
 
       // 3. ตรวจสอบว่ามีโหนดใดรู้จักเส้นทางไปหาผู้รับได้หรือไม่
       bool sent = false;
-      final directEp = targetPeer.hopCount == 1 ? targetPeer.directEndpoint : null;
+      final directEp = (targetPeer != null && targetPeer.hopCount == 1)
+          ? targetPeer.directEndpoint
+          : null;
       final validDirect = (directEp != null && connectedDevices.containsKey(directEp)) ? directEp : null;
       final nextHop = validDirect ?? _reversePathTable[targetNodeId];
       if (nextHop != null && connectedDevices.containsKey(nextHop)) {
@@ -3081,8 +3226,9 @@ class NearbyService extends ChangeNotifier {
   /// 2. ส่งมอบซองจดหมายที่จ่าหน้าถึงผู้รับนี้ (Direct Handover)
   /// 3. ส่งต่อซองจดหมายให้คนเดินสารคนอื่นช่วยแบกต่อ (Courier-to-Courier Opportunistic Relay)
   Future<void> _deliverMuleEnvelopes(String connectedEndpointId, String peerNodeId) async {
-    // 1. ส่งมอบใบเสร็จ Delivery Receipts ที่ค้างอยู่ในเครื่องให้โหนดที่เชื่อมต่อ (แจ้งผู้ส่งต้นทาง)
+    // 1. ส่งมอบใบเสร็จ Delivery Receipts ที่ค้างอยู่ในเครื่องให้โหนดที่เชื่อมต่อ (เฉพาะรายการที่ยังไม่เคยส่งให้โหนดนี้)
     for (final envId in _deliveredMuleReceipts.toList()) {
+      if (!shouldSendMuleReceiptToPeer(peerNodeId, envId)) continue;
       final receiptPacket = {
         'isMuleEnvelope': true,
         'muleAction': 'DELIVERY_RECEIPT',
@@ -3090,14 +3236,20 @@ class NearbyService extends ChangeNotifier {
       };
       try {
         await Nearby().sendBytesPayload(connectedEndpointId, utf8.encode(jsonEncode(receiptPacket)));
+        recordMuleReceiptSentToPeer(peerNodeId, envId);
       } catch (_) {}
     }
 
-    // 2. ส่งมอบซองจดหมายที่จ่าหน้าถึงผู้รับนี้
+    // 2. ส่งมอบซองจดหมายที่จ่าหน้าถึงผู้รับนี้ (มี Retry Cooldown 15s ป้องกันยิงถี่ทุก 6 วิระหว่างรอ DELIVER_ACK)
     final envelopes = await ChatDatabaseHelper.instance.getEnvelopesForRecipient(peerNodeId);
     if (envelopes.isNotEmpty) {
-      debugPrint('[Data Mule] 🎒 Found ${envelopes.length} carried envelope(s) for $peerNodeId. Delivering now...');
+      final now = DateTime.now();
       for (final env in envelopes) {
+        final attemptKey = '$peerNodeId::${env.envelopeId}';
+        final lastAttempt = _lastMuleDeliverAttempt[attemptKey];
+        if (lastAttempt != null && now.difference(lastAttempt) < _muleDeliverRetryCooldown) {
+          continue;
+        }
         final packet = {
           'isMuleEnvelope': true,
           'muleAction': 'DELIVER',
@@ -3106,6 +3258,7 @@ class NearbyService extends ChangeNotifier {
         try {
           final bytes = utf8.encode(jsonEncode(packet));
           await Nearby().sendBytesPayload(connectedEndpointId, bytes);
+          _lastMuleDeliverAttempt[attemptKey] = now;
           debugPrint('[Data Mule] 📬 Handed over envelope ${env.envelopeId} to $peerNodeId via $connectedEndpointId');
         } catch (e) {
           debugPrint('[Data Mule] ❌ Failed to deliver envelope ${env.envelopeId}: $e');
@@ -3113,13 +3266,14 @@ class NearbyService extends ChangeNotifier {
       }
     }
 
-    // 3. 🔄 ส่งต่อซองจดหมายให้คนเดินสารคนอื่นช่วยแบกต่อ (Courier-to-Courier Opportunistic Relay)
+    // 3. 🔄 ส่งต่อซองจดหมายให้คนเดินสารคนอื่นช่วยแบกต่อ (ส่งซองละ 1 ครั้งต่อโหนดในเซสชัน เพื่อป้องกัน Bandwidth Storm)
     if (isDataMuleEnabled) {
       final relayEnvelopes = await ChatDatabaseHelper.instance.getEnvelopesForRelay(
         peerNodeId: peerNodeId,
         maxHops: 5, // จำกัดไม่เกิน 5 ทอดในการ relay ข้ามคนเดินสาร
       );
       for (final env in relayEnvelopes) {
+        if (!shouldRelayMuleToPeer(peerNodeId, env.envelopeId)) continue;
         final relayedEnv = env.incrementHop();
         final relayPacket = {
           'isMuleEnvelope': true,
@@ -3129,6 +3283,7 @@ class NearbyService extends ChangeNotifier {
         try {
           final bytes = utf8.encode(jsonEncode(relayPacket));
           await Nearby().sendBytesPayload(connectedEndpointId, bytes);
+          recordMuleRelayedToPeer(peerNodeId, env.envelopeId);
           debugPrint('[Data Mule] 🔄 Relayed envelope ${env.envelopeId} (hop: ${relayedEnv.hopCarryCount}/${relayedEnv.maxHops}) to peer $peerNodeId');
         } catch (e) {
           debugPrint('[Data Mule Relay Error] Failed to relay envelope ${env.envelopeId}: $e');
@@ -3152,9 +3307,26 @@ class NearbyService extends ChangeNotifier {
       } catch (_) {}
       return;
     }
-    ChatDatabaseHelper.instance.markPacketProcessed(envelope.envelopeId);
-
     try {
+      // 🔏 ตรวจสอบลายเซ็น XEdDSA หากเครื่องผู้รับมี Public Key ของผู้ส่งเก็บไว้ในระบบ
+      final knownSenderPubKey =
+          discoveredMeshPeers[envelope.senderNodeId]?.publicKeyHex ??
+          IdentityService.instance.getStoredTrust(envelope.senderNodeId)?.publicKeyHex;
+      if (knownSenderPubKey != null &&
+          knownSenderPubKey.isNotEmpty &&
+          envelope.senderSignature.startsWith('DATA_SIG_V3::')) {
+        final sigValid = CryptoMeshService.verifyDataSignature(
+          data: envelope.encryptedPayload,
+          signature: envelope.senderSignature,
+          publicKeyHex: knownSenderPubKey,
+          senderId: envelope.senderNodeId,
+        );
+        if (!sigValid) {
+          debugPrint('[Data Mule Guard] 🚨 Invalid XEdDSA signature on envelope ${envelope.envelopeId}. Rejected.');
+          return;
+        }
+      }
+
       final decryptedJsonStr = CryptoMeshService.decryptPayload(
         cipherText: envelope.encryptedPayload,
         senderId: envelope.senderNodeId,
@@ -3163,6 +3335,9 @@ class NearbyService extends ChangeNotifier {
       final inner = jsonDecode(decryptedJsonStr) as Map<String, dynamic>;
       final content = inner['content'] as String? ?? '';
       final senderName = inner['senderName'] as String? ?? envelope.senderCallsign;
+
+      // บันทึก Processed หลังยืนยันลายเซ็นและถอดรหัสสำเร็จแล้วเท่านั้น (ป้องกันซองเสียหายมาบล็อกซองจริงจากคนเดินสารอีกคน)
+      await ChatDatabaseHelper.instance.markPacketProcessed(envelope.envelopeId);
 
       final incomingMsg = NearbyMessage(
         id: envelope.envelopeId,
@@ -3278,14 +3453,26 @@ class NearbyService extends ChangeNotifier {
       if (inserted) {
         await loadCarriedEnvelopes();
         debugPrint('[Data Mule] 🎒 Accepted relayed envelope ${envelope.envelopeId} (hop: ${envelope.hopCarryCount}/${envelope.maxHops})');
-        final ackPacket = {
-          'isMuleEnvelope': true,
-          'muleAction': 'RELAY_ACK',
-          'envelopeId': envelope.envelopeId,
-        };
-        try {
-          await Nearby().sendBytesPayload(fromEndpointId, utf8.encode(jsonEncode(ackPacket)));
-        } catch (_) {}
+      }
+      // ส่ง RELAY_ACK กลับทั้งกรณีรับฝากใหม่หรือมีอยู่แล้ว เพื่อให้โหนดต้นทางรับทราบและหยุดส่งซ้ำ
+      final ackPacket = {
+        'isMuleEnvelope': true,
+        'muleAction': 'RELAY_ACK',
+        'envelopeId': envelope.envelopeId,
+      };
+      try {
+        await Nearby().sendBytesPayload(fromEndpointId, utf8.encode(jsonEncode(ackPacket)));
+      } catch (_) {}
+    } else if (action == 'RELAY_ACK') {
+      final envId = json['envelopeId'] as String?;
+      if (envId != null) {
+        final peerEntry = discoveredMeshPeers.entries
+            .where((e) => e.value.directEndpoint == fromEndpointId)
+            .firstOrNull;
+        if (peerEntry != null) {
+          recordMuleRelayedToPeer(peerEntry.key, envId);
+        }
+        debugPrint('[Data Mule] ✅ Received RELAY_ACK for envelope $envId from $fromEndpointId');
       }
     } else if (action == 'DELIVER') {
       final envMap = json['envelope'] as Map<String, dynamic>?;
@@ -3303,8 +3490,11 @@ class NearbyService extends ChangeNotifier {
       if (envId != null) {
         debugPrint('[Data Mule] ✅ Received DELIVER_ACK for envelope $envId. Marking as DELIVERED in bag.');
         await ChatDatabaseHelper.instance.markMuleEnvelopeDelivered(envId);
+        await ChatDatabaseHelper.instance.markPacketProcessed(envId);
+        await ChatDatabaseHelper.instance.insertMuleReceipt(envId);
         await loadCarriedEnvelopes();
         _deliveredMuleReceipts.add(envId);
+        _lastMuleDeliverAttempt.removeWhere((k, _) => k.endsWith('::$envId'));
         _showMuleAlert(
           '✅ ส่งมอบซองจดหมายสำเร็จ',
           'ซองจดหมายถูกส่งถึงมือผู้รับปลายทางเรียบร้อยแล้ว',
@@ -3328,15 +3518,18 @@ class NearbyService extends ChangeNotifier {
       if (envId != null) {
         debugPrint('[Data Mule] 📜 Received DELIVERY_RECEIPT for envelope $envId');
 
-        // 💉 Anti-Packet Vaccine: มาร์กสถานะเป็น DELIVERED ทันทีหากเรามีสำเนาอยู่ในกระเป๋า
+        // 💉 Anti-Packet Vaccine: มาร์กสถานะเป็น DELIVERED + บันทึก Processed & Receipt ถาวรลง SQLite
+        // เพื่อป้องกันไม่ให้รับซองที่ส่งถึงแล้วกลับมาอีกแม้ปิด-เปิดแอปใหม่
         await ChatDatabaseHelper.instance.markMuleEnvelopeDelivered(envId);
+        await ChatDatabaseHelper.instance.markPacketProcessed(envId);
+        await ChatDatabaseHelper.instance.insertMuleReceipt(envId);
         await loadCarriedEnvelopes();
         debugPrint('[Data Mule Vaccine] 💉 Marked delivered envelope $envId in my bag.');
 
-        // อัปเดตสถานะแชทของผู้ส่งต้นทาง
+        // อัปเดตสถานะแชทของผู้ส่งต้นทาง (ทั้งใน RAM และ SQLite)
         final idx = messages.indexWhere((m) => m.id == envId);
         if (idx != -1) {
-          if (messages[idx].status != 'DELIVERED') {
+          if (messages[idx].status != 'DELIVERED' && messages[idx].status != 'READ') {
             messages[idx] = messages[idx].copyWith(status: 'DELIVERED');
             await ChatDatabaseHelper.instance.updateMessageStatus(envId, 'DELIVERED');
             notifyListeners();
@@ -3354,6 +3547,9 @@ class NearbyService extends ChangeNotifier {
               ),
             );
           }
+        } else {
+          // อัปเดตลง SQLite เผื่อข้อความต้นทางอยู่นอกหน้าต่าง RAM
+          await ChatDatabaseHelper.instance.updateMessageStatus(envId, 'DELIVERED');
         }
 
         // กระจายใบเสร็จต่อให้โหนดข้างเคียงที่ยังไม่เคยได้รับ (Gossip Vaccine Propagation)
@@ -3411,6 +3607,89 @@ class NearbyService extends ChangeNotifier {
     }
   }
 
+  /// 📡 ตัวช่วยส่งแพ็กเก็ตแชทส่วนตัวเข้ารหัส (Private Location / Image / Voice)
+  /// รองรับ Smart Unicast -> Per-Endpoint Flood Fallback และ Store-and-Forward เมื่อปลายทางออฟไลน์
+  Future<void> _transmitPrivatePayload({
+    required String targetNodeId,
+    required NearbyMessage networkMsg,
+    required NearbyMessage localDisplayMsg,
+    required String logTag,
+  }) async {
+    final jsonStr = jsonEncode(networkMsg.toJson());
+    final bytes = utf8.encode(jsonStr);
+
+    if (shouldQueuePrivateMessageOffline(targetNodeId)) {
+      debugPrint('[$logTag] 📤 Target $targetNodeId is offline — queuing ${networkMsg.id} in pending_messages.');
+      await ChatDatabaseHelper.instance.insertPendingMessage(
+        id: networkMsg.id,
+        recipientNodeId: targetNodeId,
+        payload: jsonStr,
+      );
+      final pendingMsg = localDisplayMsg.copyWith(status: 'PENDING');
+      messages.insert(0, pendingMsg);
+      await ChatDatabaseHelper.instance.insertMessage(
+        pendingMsg,
+        myNodeId: nodeId,
+        myDeviceName: deviceName,
+      );
+      notifyListeners();
+      return;
+    }
+
+    final sendingMsg = localDisplayMsg.copyWith(status: 'SENDING');
+    messages.insert(0, sendingMsg);
+    await ChatDatabaseHelper.instance.insertMessage(
+      sendingMsg,
+      myNodeId: nodeId,
+      myDeviceName: deviceName,
+    );
+    notifyListeners();
+
+    bool sent = false;
+    final targetPeer = discoveredMeshPeers[targetNodeId];
+    final directEp = (targetPeer != null && targetPeer.hopCount == 1)
+        ? targetPeer.directEndpoint
+        : null;
+    final validDirect =
+        (directEp != null && connectedDevices.containsKey(directEp)) ? directEp : null;
+    final nextHop = validDirect ?? _reversePathTable[targetNodeId];
+
+    if (nextHop != null && connectedDevices.containsKey(nextHop)) {
+      try {
+        await Nearby().sendBytesPayload(nextHop, bytes);
+        sent = true;
+      } catch (e) {
+        debugPrint('[$logTag] ⚠️ Failed unicast to $nextHop: $e');
+      }
+    }
+
+    if (!sent) {
+      for (var endpointId in connectedDevices.keys.toList()) {
+        try {
+          await Nearby().sendBytesPayload(endpointId, bytes);
+          sent = true;
+        } catch (e) {
+          debugPrint('[$logTag] ⚠️ Failed flood to $endpointId: $e');
+        }
+      }
+    }
+
+    if (!sent) {
+      debugPrint('[$logTag] 📤 All transmission attempts failed — fallback queuing ${networkMsg.id}.');
+      await ChatDatabaseHelper.instance.insertPendingMessage(
+        id: networkMsg.id,
+        recipientNodeId: targetNodeId,
+        payload: jsonStr,
+      );
+      final idx = messages.indexWhere((m) => m.id == sendingMsg.id);
+      if (idx != -1) {
+        messages[idx] = messages[idx].copyWith(status: 'PENDING');
+        ChatDatabaseHelper.instance.updateMessageStatus(networkMsg.id, 'PENDING');
+        notifyListeners();
+      }
+    }
+  }
+
   /// 🔒📍 แชร์พิกัดส่วนตัวหาปลายทางเฉพาะเจาะจง (Private Encrypted Location Sharing)
   Future<void> sendPrivateLocation({
     required String recipientId,
@@ -3463,29 +3742,12 @@ class NearbyService extends ChangeNotifier {
         latitude: lat,
         longitude: lng,
       );
-      messages.insert(0, localDisplayMsg);
-      ChatDatabaseHelper.instance.insertMessage(
-        localDisplayMsg,
-        myNodeId: nodeId,
-        myDeviceName: deviceName,
+      await _transmitPrivatePayload(
+        targetNodeId: targetNodeId,
+        networkMsg: msg,
+        localDisplayMsg: localDisplayMsg,
+        logTag: 'PrivateLocation',
       );
-      notifyListeners();
-
-      final json = jsonEncode(msg.toJson());
-      final bytes = utf8.encode(json);
-
-      final nextHop = _reversePathTable[targetNodeId];
-      if (nextHop != null && connectedDevices.containsKey(nextHop)) {
-        try {
-          await Nearby().sendBytesPayload(nextHop, bytes);
-        } catch (_) {}
-      } else {
-        for (var endpointId in connectedDevices.keys.toList()) {
-          try {
-            await Nearby().sendBytesPayload(endpointId, bytes);
-          } catch (_) {}
-        }
-      }
     } catch (e) {
       // 🛑 Fail Closed Pattern: หยุดการส่งทันที + แจ้ง Error แสดงผลบน UI
       debugPrint('[E2EE Fail-Closed Guard] Encryption failed, aborting private location transmission: $e');
@@ -3600,25 +3862,23 @@ class NearbyService extends ChangeNotifier {
           ttl: 5,
         );
 
+        // 🛡️ ตรวจสอบขนาดแพ็กเก็ตหลังเข้ารหัส E2EE + Base64 ไม่ให้เกินเพดาน 32KB ของ Nearby BYTES
+        if (utf8.encode(jsonEncode(msg.toJson())).length > 32768) {
+          return 'รูปภาพหลังเข้ารหัส E2EE มีขนาดเกิน 32 KB ที่คลื่น BLE Mesh รองรับได้ กรุณาลดขนาดภาพ';
+        }
+
         _processedMessageIds.add(msg.id);
 
         final localDisplayMsg = msg.copyWith(
           content: "[รูปภาพ]",
           mediaPath: imagePath,
         );
-        messages.insert(0, localDisplayMsg);
-        ChatDatabaseHelper.instance.insertMessage(
-          localDisplayMsg,
-          myNodeId: nodeId,
-          myDeviceName: deviceName,
+        await _transmitPrivatePayload(
+          targetNodeId: targetNodeId,
+          networkMsg: msg,
+          localDisplayMsg: localDisplayMsg,
+          logTag: 'PrivateImage',
         );
-        notifyListeners();
-
-        final json = jsonEncode(msg.toJson());
-        final payloadBytes = utf8.encode(json);
-        for (var endpointId in connectedDevices.keys.toList()) {
-          await Nearby().sendBytesPayload(endpointId, payloadBytes);
-        }
       } else {
         // แชทสาธารณะ Public Mesh
         final msg = NearbyMessage(
@@ -3631,6 +3891,11 @@ class NearbyService extends ChangeNotifier {
           ttl: 3,
         );
 
+        final payloadBytes = utf8.encode(jsonEncode(msg.toJson()));
+        if (payloadBytes.length > 32768) {
+          return 'รูปภาพมีขนาดเกิน 32 KB ที่คลื่น BLE Mesh รองรับได้ กรุณาลดขนาดภาพ';
+        }
+
         _processedMessageIds.add(msg.id);
 
         final localDisplayMsg = msg.copyWith(mediaPath: imagePath, base64Data: null);
@@ -3642,10 +3907,12 @@ class NearbyService extends ChangeNotifier {
         );
         notifyListeners();
 
-        final json = jsonEncode(msg.toJson());
-        final payloadBytes = utf8.encode(json);
         for (var endpointId in connectedDevices.keys.toList()) {
-          await Nearby().sendBytesPayload(endpointId, payloadBytes);
+          try {
+            await Nearby().sendBytesPayload(endpointId, payloadBytes);
+          } catch (e) {
+            debugPrint('[PublicImage] ⚠️ Error sending image to $endpointId: $e');
+          }
         }
       }
       return null;
@@ -3714,25 +3981,23 @@ class NearbyService extends ChangeNotifier {
           ttl: 5,
         );
 
+        // 🛡️ ตรวจสอบขนาดแพ็กเก็ตหลังเข้ารหัส E2EE + Base64 ไม่ให้เกินเพดาน 32KB ของ Nearby BYTES
+        if (utf8.encode(jsonEncode(msg.toJson())).length > 32768) {
+          return 'ข้อความเสียงหลังเข้ารหัส E2EE มีขนาดเกิน 32 KB ที่คลื่น BLE Mesh รองรับได้ กรุณาอัดให้สั้นลง';
+        }
+
         _processedMessageIds.add(msg.id);
 
         final localDisplayMsg = msg.copyWith(
           content: "[ข้อความเสียง]",
           mediaPath: audioPath,
         );
-        messages.insert(0, localDisplayMsg);
-        ChatDatabaseHelper.instance.insertMessage(
-          localDisplayMsg,
-          myNodeId: nodeId,
-          myDeviceName: deviceName,
+        await _transmitPrivatePayload(
+          targetNodeId: targetNodeId,
+          networkMsg: msg,
+          localDisplayMsg: localDisplayMsg,
+          logTag: 'PrivateVoice',
         );
-        notifyListeners();
-
-        final json = jsonEncode(msg.toJson());
-        final payloadBytes = utf8.encode(json);
-        for (var endpointId in connectedDevices.keys.toList()) {
-          await Nearby().sendBytesPayload(endpointId, payloadBytes);
-        }
       } else {
         // แชทสาธารณะ Public Mesh
         final msg = NearbyMessage(
@@ -3746,6 +4011,11 @@ class NearbyService extends ChangeNotifier {
           ttl: 3,
         );
 
+        final payloadBytes = utf8.encode(jsonEncode(msg.toJson()));
+        if (payloadBytes.length > 32768) {
+          return 'ข้อความเสียงมีขนาดเกิน 32 KB ที่คลื่น BLE Mesh รองรับได้ กรุณาอัดให้สั้นลง';
+        }
+
         _processedMessageIds.add(msg.id);
 
         final localDisplayMsg = msg.copyWith(mediaPath: audioPath, base64Data: null);
@@ -3757,10 +4027,12 @@ class NearbyService extends ChangeNotifier {
         );
         notifyListeners();
 
-        final json = jsonEncode(msg.toJson());
-        final payloadBytes = utf8.encode(json);
         for (var endpointId in connectedDevices.keys.toList()) {
-          await Nearby().sendBytesPayload(endpointId, payloadBytes);
+          try {
+            await Nearby().sendBytesPayload(endpointId, payloadBytes);
+          } catch (e) {
+            debugPrint('[PublicVoice] ⚠️ Error sending voice to $endpointId: $e');
+          }
         }
       }
       return null;

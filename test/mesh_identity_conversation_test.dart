@@ -117,5 +117,157 @@ void main() {
       );
       expect(legacyResult.contains('รูปแบบการเข้ารหัสรุ่นเก่าที่ไม่ปลอดภัย'), isTrue);
     });
+
+    test('RFC 7748 X25519 scalar multiplication matches official test vector', () {
+      const alicePrivHex =
+          '77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a';
+      const alicePubExpected =
+          '8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a';
+      final privBytes = <int>[];
+      for (int i = 0; i < alicePrivHex.length; i += 2) {
+        privBytes.add(int.parse(alicePrivHex.substring(i, i + 2), radix: 16));
+      }
+      final basePoint = [9, ...List<int>.filled(31, 0)];
+      final pubBytes = CryptoMeshService.x25519(privBytes, basePoint);
+      final pubHex =
+          pubBytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+      expect(pubHex, equals(alicePubExpected));
+    });
+
+    test('XEdDSA signData and verifyDataSignature succeed for valid payload and reject tampered data', () async {
+      await CryptoMeshService.initKeys();
+      final senderId = CryptoMeshService.nodeId;
+      final pubKey = CryptoMeshService.myPublicKeyHex;
+      final payload = CryptoMeshService.computePeerAnnounceSignatureData(
+        senderId,
+        'Doctor_Alpha',
+        pubKey,
+        {'bloodType': 'O+', 'allergies': 'Penicillin'},
+      );
+
+      final sig = CryptoMeshService.signData(payload);
+      expect(sig.startsWith('DATA_SIG_V3::'), isTrue);
+
+      // Valid signature verifies with public key alone
+      expect(
+        CryptoMeshService.verifyDataSignature(
+          data: payload,
+          signature: sig,
+          publicKeyHex: pubKey,
+          senderId: senderId,
+        ),
+        isTrue,
+      );
+
+      // Tampered medical profile must fail verification
+      final tamperedPayload = CryptoMeshService.computePeerAnnounceSignatureData(
+        senderId,
+        'Doctor_Alpha',
+        pubKey,
+        {'bloodType': 'AB-', 'allergies': 'None'},
+      );
+      expect(
+        CryptoMeshService.verifyDataSignature(
+          data: tamperedPayload,
+          signature: sig,
+          publicKeyHex: pubKey,
+          senderId: senderId,
+        ),
+        isFalse,
+      );
+    });
+
+    test('E2EE V5 prevents pre-auth nonce poisoning from tampered MAC packets', () async {
+      await CryptoMeshService.initKeys();
+      final myId = CryptoMeshService.nodeId;
+      CryptoMeshService.registerPeerPublicKey(myId, CryptoMeshService.myPublicKeyHex);
+
+      final validCipher = CryptoMeshService.encryptPayload(
+        plainText: 'Genuine SOS message',
+        recipientId: myId,
+        senderId: myId,
+      );
+
+      // Corrupt only the MAC part while keeping the exact same ephemeralPub/iv/msgId
+      final parts = validCipher.split('::');
+      parts[6] = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+      final forgedCipher = parts.join('::');
+
+      final forgedResult = CryptoMeshService.decryptPayload(
+        cipherText: forgedCipher,
+        recipientId: myId,
+        senderId: myId,
+      );
+      expect(forgedResult.contains('ถูกดัดแปลง'), isTrue);
+
+      // Legitimate packet arriving afterwards must STILL decrypt cleanly (not poisoned!)
+      final validResult = CryptoMeshService.decryptPayload(
+        cipherText: validCipher,
+        recipientId: myId,
+        senderId: myId,
+      );
+      expect(validResult, equals('Genuine SOS message'));
+
+      // Replaying the legitimate packet a second time must now be rejected
+      final replayResult = CryptoMeshService.decryptPayload(
+        cipherText: validCipher,
+        recipientId: myId,
+        senderId: myId,
+      );
+      expect(replayResult.contains('Replay Attack'), isTrue);
+    });
+
+    test('NearbyService.mergeLoadedMessages merges private and public history without duplicates in descending time order', () {
+      final service = NearbyService();
+      service.messages.clear();
+
+      final t1 = DateTime(2026, 10, 1, 10, 0, 0);
+      final t2 = DateTime(2026, 10, 1, 10, 5, 0);
+      final t3 = DateTime(2026, 10, 1, 10, 10, 0);
+
+      final existingPublic = NearbyMessage(
+        id: 'pub_1',
+        senderId: 'node_a',
+        senderName: 'Alpha',
+        content: 'Public message',
+        timestamp: t2,
+      );
+      service.messages.add(existingPublic);
+
+      final loadedFromDb = [
+        NearbyMessage(
+          id: 'priv_old',
+          senderId: 'node_me',
+          senderName: 'Me',
+          recipientId: 'node_b',
+          recipientName: 'Bravo',
+          content: 'Older private chat',
+          timestamp: t1,
+          isEncrypted: true,
+        ),
+        existingPublic, // duplicate should be skipped
+        NearbyMessage(
+          id: 'priv_new',
+          senderId: 'node_b',
+          senderName: 'Bravo',
+          recipientId: 'node_me',
+          recipientName: 'Me',
+          content: 'Newest private chat',
+          timestamp: t3,
+          isEncrypted: true,
+        ),
+      ];
+
+      final changed = service.mergeLoadedMessages(loadedFromDb);
+      expect(changed, isTrue);
+      expect(service.messages.length, equals(3));
+      expect(service.messages[0].id, equals('priv_new'));
+      expect(service.messages[1].id, equals('pub_1'));
+      expect(service.messages[2].id, equals('priv_old'));
+
+      // Re-merging identical messages must return false and not duplicate
+      expect(service.mergeLoadedMessages(loadedFromDb), isFalse);
+      expect(service.messages.length, equals(3));
+    });
   });
 }

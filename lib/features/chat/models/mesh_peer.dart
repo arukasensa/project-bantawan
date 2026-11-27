@@ -110,12 +110,14 @@ class MeshPeer {
           hospitalPref.isNotEmpty);
 
   /// 🔄 คัดลอกและสร้างอินสแตนซ์ใหม่พร้อมอัปเดตฟิลด์บางส่วน (Immutable State Pattern)
+  /// กำหนด [clearDirectEndpoint] เป็น `true` เมื่อต้องการล้างค่า `directEndpoint` ให้เป็น `null` จริงๆ
   MeshPeer copyWith({
     String? peerId,
     String? peerName,
     String? publicKeyHex,
     int? hopCount,
     String? directEndpoint,
+    bool clearDirectEndpoint = false,
     DateTime? lastSeen,
     Map<String, String>? emergencyProfile,
   }) {
@@ -124,7 +126,9 @@ class MeshPeer {
       peerName: peerName ?? this.peerName,
       publicKeyHex: publicKeyHex ?? this.publicKeyHex,
       hopCount: hopCount ?? this.hopCount,
-      directEndpoint: directEndpoint ?? this.directEndpoint,
+      directEndpoint: clearDirectEndpoint
+          ? null
+          : (directEndpoint ?? this.directEndpoint),
       lastSeen: lastSeen ?? this.lastSeen,
       emergencyProfile: emergencyProfile ?? this.emergencyProfile,
     );

@@ -79,6 +79,30 @@ class CryptoMeshService {
   /// Base Point (u = 9) ของ X25519 สำหรับการสร้าง Public Key
   static final List<int> _basePoint = [9, ...List<int>.filled(31, 0)];
 
+  /// ค่าคงที่ของ Twisted Edwards Curve (Edwards25519 — RFC 8032) สำหรับลายเซ็นดิจิทัล XEdDSA
+  static final BigInt _edL =
+      (BigInt.one << 252) + BigInt.parse('27742317777372353535851937790883648493');
+  static final BigInt _edD =
+      _modP(BigInt.from(-121665) * BigInt.from(121666).modInverse(_p));
+  static final BigInt _edBy =
+      _modP(BigInt.from(4) * BigInt.from(5).modInverse(_p));
+  static final BigInt _edBx = BigInt.parse(
+    '15112221349535400772501151409588531511454012693041857206046113283949847762202',
+  );
+  static final BigInt _edSqrtM1 =
+      BigInt.from(2).modPow((_p - BigInt.one) >> 2, _p);
+  static final List<BigInt> _edBasePoint = [
+    _edBx,
+    _edBy,
+    BigInt.one,
+    _modP(_edBx * _edBy),
+  ];
+
+  /// แคชสำหรับ XEdDSA Signing Key (ผูกกับ Private Key ปัจจุบันเพื่อลดการคูณจุดซ้ำ)
+  static String? _cachedSignPrivHex;
+  static BigInt? _cachedSignScalar;
+  static List<int>? _cachedSignPubBytes;
+
   /// อินสแตนซ์จัดเก็บข้อมูลความลับในฮาร์ดแวร์ความปลอดภัย (Android Keystore / iOS Keychain)
   static const _secureStorage = FlutterSecureStorage();
 
@@ -123,7 +147,16 @@ class CryptoMeshService {
 
       if (privHex != null && pubHex != null) {
         _myPrivateKey = _hexToBytes(privHex);
-        _myPublicKey = _hexToBytes(pubHex);
+        // ตรวจสอบและซิงก์ Public Key ให้ตรงตามมาตรฐาน RFC 7748 Curve25519 เสมอ
+        final expectedPub = x25519(_myPrivateKey!, _basePoint);
+        final expectedPubHex = _bytesToHex(expectedPub);
+        if (expectedPubHex != pubHex) {
+          _myPublicKey = expectedPub;
+          await _secureStorage.write(key: 'x25519_public_key', value: expectedPubHex);
+          debugPrint('[E2EE] Re-synced X25519 public key to RFC 7748 standard');
+        } else {
+          _myPublicKey = _hexToBytes(pubHex);
+        }
       } else {
         // 🎲 สุ่ม Private Key 32 ไบต์ และคำนวณ Public Key ด้วย X25519
         final priv = List<int>.generate(32, (_) => _secureRandom.nextInt(256));
@@ -142,7 +175,14 @@ class CryptoMeshService {
       final pubHex = prefs.getString('x25519_public_key');
       if (privHex != null && pubHex != null) {
         _myPrivateKey = _hexToBytes(privHex);
-        _myPublicKey = _hexToBytes(pubHex);
+        final expectedPub = x25519(_myPrivateKey!, _basePoint);
+        final expectedPubHex = _bytesToHex(expectedPub);
+        if (expectedPubHex != pubHex) {
+          _myPublicKey = expectedPub;
+          await prefs.setString('x25519_public_key', expectedPubHex);
+        } else {
+          _myPublicKey = _hexToBytes(pubHex);
+        }
       } else {
         final priv = List<int>.generate(32, (_) => _secureRandom.nextInt(256));
         final pub = x25519(priv, _basePoint);
@@ -248,27 +288,47 @@ class CryptoMeshService {
   }
 
   // --------------------------------------------------------------------------
-  // 🔏 1c. Digital Signatures (สำหรับยืนยันความถูกต้องของ Peer Announce & ข้อมูลสุขภาพ)
+  // 🔏 1c. Digital Signatures (XEdDSA บน Edwards25519 สำหรับยืนยัน Peer Announce & ข้อมูลสุขภาพ)
   // --------------------------------------------------------------------------
 
-  /// 🔏 สร้าง Digital Signature สำหรับเซ็นรับรองความถูกต้องของข้อมูลด้วย Private Key ประจำเครื่อง
+  /// 🔏 สร้าง Digital Signature แบบ Asymmetric (XEdDSA) ด้วย X25519 Private Key ประจำเครื่อง
+  /// ผู้รับทุกโหนดสามารถตรวจสอบได้ด้วย X25519 Public Key ของผู้ส่งเพียงอย่างเดียว (Publicly Verifiable)
   static String signData(String data) {
     if (_myPrivateKey == null || _myPublicKey == null) {
       final priv = List<int>.generate(32, (_) => _secureRandom.nextInt(256));
       _myPrivateKey = priv;
       _myPublicKey = x25519(priv, _basePoint);
     }
-    // สกัด Key สำหรับสร้าง Signature ด้วย HKDF จาก Private Key ของเครื่องตนเอง
-    final signingKey = hkdfSha256(
-      ikm: _myPrivateKey!,
-      info: utf8.encode('BantawanPayloadSigningKey_v2::$nodeId'),
-      length: 32,
-    );
-    final mac = _computeHMAC(signingKey, 'DATA_SIG_V2::$nodeId::$data');
-    return 'DATA_SIG_V2::$mac';
+
+    final (aPrime, aPubBytes) = _getMyXEdDsaSigningIdentity();
+    final privSeed = _bigIntToBytesLE(aPrime, 32);
+    final msgBytes = utf8.encode('DATA_SIG_V3::$nodeId::$data');
+
+    // Deterministic 64-byte nonce (RFC 8032 / XEdDSA style) ป้องกันการซ้ำของ Nonce
+    final rHash1 = _sha256([
+      ...utf8.encode('BantawanXEdDSA_Nonce1'),
+      ...privSeed,
+      ...msgBytes,
+    ]);
+    final rHash2 = _sha256([
+      ...utf8.encode('BantawanXEdDSA_Nonce2'),
+      ...privSeed,
+      ...msgBytes,
+    ]);
+    var r = _bytesToBigIntLE([...rHash1, ...rHash2]) % _edL;
+    if (r == BigInt.zero) r = BigInt.one;
+
+    final rAffine = _edToAffine(_edScalarMul(r, _edBasePoint));
+    final rBytes = _edEncodePoint(rAffine.$1, rAffine.$2);
+
+    final h = _computeXEdDsaChallenge(rBytes, aPubBytes, nodeId, data);
+    final s = (r + h * aPrime) % _edL;
+    final sBytes = _bigIntToBytesLE(s, 32);
+
+    return 'DATA_SIG_V3::${_bytesToHex(rBytes)}::${_bytesToHex(sBytes)}';
   }
 
-  /// 🔏 ตรวจสอบ Digital Signature ของข้อมูลที่ได้รับจากเครือข่าย
+  /// 🔏 ตรวจสอบ Digital Signature (XEdDSA) ของข้อมูลที่ได้รับจากเครือข่าย
   /// ยืนยันว่า Node ID และ Public Key ของผู้ส่งมีผลผูกพันจริง และข้อมูลไม่ถูกดัดแปลงระหว่างทาง
   static bool verifyDataSignature({
     required String data,
@@ -276,27 +336,42 @@ class CryptoMeshService {
     required String publicKeyHex,
     required String senderId,
   }) {
-    if (signature == null || !signature.startsWith('DATA_SIG_V2::')) return false;
+    if (signature == null || !signature.startsWith('DATA_SIG_V3::')) return false;
     if (!verifyPeerNodeId(senderId, publicKeyHex)) {
       debugPrint('[Crypto Signature] Node ID $senderId does NOT match Public Key! Verification failed.');
       return false;
     }
     try {
-      final peerPubKeyBytes = _hexToBytes(publicKeyHex);
-      if (_myPrivateKey == null) {
-        final priv = List<int>.generate(32, (_) => _secureRandom.nextInt(256));
-        _myPrivateKey = priv;
-        _myPublicKey = x25519(priv, _basePoint);
+      final parts = signature.split('::');
+      if (parts.length != 3) return false;
+      final rHex = parts[1];
+      final sHex = parts[2];
+      if (rHex.length != 64 || sHex.length != 64 || publicKeyHex.length != 64) {
+        return false;
       }
-      final sharedSecret = x25519(_myPrivateKey!, peerPubKeyBytes);
-      final verifierKey = hkdfSha256(
-        ikm: sharedSecret,
-        info: utf8.encode('BantawanPayloadSigningKey_v2::$senderId'),
-        length: 32,
-      );
-      final expectedMac = _computeHMAC(verifierKey, 'DATA_SIG_V2::$senderId::$data');
-      final receivedMac = signature.substring(13);
-      return receivedMac == expectedMac;
+
+      final rBytes = _hexToBytes(rHex);
+      final sBytes = _hexToBytes(sHex);
+      final peerPubBytes = _hexToBytes(publicKeyHex);
+
+      // ตรวจสอบช่วงค่า s (0 <= s < L) ป้องกัน Signature Malleability
+      final s = _bytesToBigIntLE(sBytes);
+      if (s >= _edL) return false;
+
+      // แปลง X25519 Public Key (Montgomery u) -> จุด A' บน Edwards25519 (sign bit = 0)
+      final aPoint = _montgomeryUToEdwardsPoint(peerPubBytes);
+      if (aPoint == null) return false;
+
+      final rPoint = _edDecodePoint(rBytes);
+      if (rPoint == null) return false;
+
+      final aPubBytes = _edEncodePoint(aPoint[0], aPoint[1]);
+      final h = _computeXEdDsaChallenge(rBytes, aPubBytes, senderId, data);
+
+      // ตรวจสอบสมการลายเซ็น: s * B == R + h * A'
+      final lhs = _edToAffine(_edScalarMul(s, _edBasePoint));
+      final rhs = _edToAffine(_edAdd(rPoint, _edScalarMul(h, aPoint)));
+      return lhs.$1 == rhs.$1 && lhs.$2 == rhs.$2;
     } catch (e) {
       debugPrint('[Crypto Signature Verification Error]: $e');
       return false;
@@ -460,13 +535,13 @@ class CryptoMeshService {
       final cipherBase64  = parts[5];
       final receivedMac   = parts[6];
 
-      // 🛡️ Anti-Replay Guard: ผูก msgId เข้ากับ nonce key
+      // 🛡️ Anti-Replay Guard: ตรวจสอบก่อน แต่จะบันทึก Nonce หลังจากผ่านการตรวจ HMAC แล้วเท่านั้น
+      // (ป้องกัน Pre-Auth Nonce Poisoning จากแพ็กเก็ตปลอม/เสียหาย)
       final nonceKey = '$ephemeralPubHex::$ivBase64::$msgId';
       if (_usedNonces.contains(nonceKey)) {
         debugPrint('[E2EE V5 Anti-Replay] Detected replayed nonce/msgId! Packet rejected.');
         return '🚨 [คำเตือน: ตรวจพบการส่งแพ็กเก็ตซ้ำ (Replay Attack)]';
       }
-      _usedNonces.add(nonceKey);
 
       final ephemeralPub = _hexToBytes(ephemeralPubHex);
 
@@ -488,13 +563,16 @@ class CryptoMeshService {
       final aesKey  = keyMaterial.sublist(0, 32);
       final hmacKey = keyMaterial.sublist(32, 64);
 
-      // 3. ตรวจสอบ HMAC ด้วย Full AAD (รวม msgId + timestamp)
+      // 3. ตรวจสอบ HMAC ด้วย Full AAD (รวม msgId + timestamp) แบบ Constant-Time
       final aad = '$ephemeralPubHex::$ivBase64::$cipherBase64::$senderId::$recipientId::$msgId::$timestampStr';
       final expectedMac = _computeHMAC(hmacKey, aad);
-      if (receivedMac != expectedMac) {
+      if (!_constantTimeEquals(receivedMac, expectedMac)) {
         debugPrint('[E2EE V5] MAC verification failed! Packet may be tampered (sender/recipient/msgId/timestamp).');
         return '🚨 [คำเตือน: ข้อมูลหรือ Metadata ถูกดัดแปลงระหว่างส่ง]';
       }
+
+      // บันทึก Nonce หลังยืนยันความถูกต้องของ MAC สำเร็จแล้วเท่านั้น
+      _usedNonces.add(nonceKey);
 
       // 4. ถอดรหัสด้วย AES-256 CTR Mode
       final iv = base64.decode(ivBase64);
@@ -523,13 +601,12 @@ class CryptoMeshService {
       final cipherBase64 = parts[3];
       final receivedMac = parts[4];
 
-      // 🛡️ Anti-Replay Nonce Guard
+      // 🛡️ Anti-Replay Nonce Guard (บันทึกหลังตรวจ MAC ผ่านแล้วเพื่อป้องกัน Pre-Auth Poisoning)
       final nonceKey = '$ephemeralPubHex::$ivBase64';
       if (_usedNonces.contains(nonceKey)) {
         debugPrint('[E2EE V4 Anti-Replay Guard] Detected replayed nonce/ephemeral key! Packet rejected.');
         return '🚨 [คำเตือน: ตรวจพบการส่งแพ็กเก็ตซ้ำ (Replay Attack)]';
       }
-      _usedNonces.add(nonceKey);
 
       final ephemeralPub = _hexToBytes(ephemeralPubHex);
 
@@ -549,12 +626,14 @@ class CryptoMeshService {
         length: 32,
       );
 
-      // 3. ตรวจสอบ MAC
+      // 3. ตรวจสอบ MAC แบบ Constant-Time
       final expectedMac = _computeHMAC(aesKey, '$ephemeralPubHex::$ivBase64::$cipherBase64::$senderId::$recipientId');
-      if (receivedMac != expectedMac) {
+      if (!_constantTimeEquals(receivedMac, expectedMac)) {
         debugPrint('[E2EE V4] MAC verification failed! Ciphertext or metadata was tampered with.');
         return '🚨 [คำเตือน: ข้อมูลหรือผู้รับผู้ส่งถูกดัดแปลงระหว่างส่ง]';
       }
+
+      _usedNonces.add(nonceKey);
 
       // 4. ถอดรหัสด้วย AES-256 CTR Mode
       final iv = base64.decode(ivBase64);
@@ -739,7 +818,9 @@ class CryptoMeshService {
 
     BigInt u = BigInt.zero;
     for (int i = 31; i >= 0; i--) {
-      u = (u << 8) | BigInt.from(uBytes[i]);
+      // RFC 7748 Section 5: decodeUCoordinate ต้องมาสก์บิตสูงสุด (bit 255) ออกก่อน
+      final byte = (i == 31) ? (uBytes[i] & 0x7f) : uBytes[i];
+      u = (u << 8) | BigInt.from(byte);
     }
     u = u % _p;
 
@@ -777,7 +858,8 @@ class CryptoMeshService {
       var x3New = (daPlusCb * daPlusCb) % _p;
       var z3New = (x1 * ((daMinusCb * daMinusCb) % _p)) % _p;
       var x2New = (aaVal * bbVal) % _p;
-      var z2New = (eVal * ((bbVal + (a24 * eVal) % _p) % _p)) % _p;
+      // RFC 7748 Section 5: เมื่อ a24 = (A - 2) / 4 = 121665 ต้องใช้ aaVal + a24 * eVal
+      var z2New = (eVal * ((aaVal + (a24 * eVal) % _p) % _p)) % _p;
 
       x2 = x2New; z2 = z2New;
       x3 = x3New; z3 = z3New;
@@ -797,6 +879,204 @@ class CryptoMeshService {
       temp >>= 8;
     }
     return out;
+  }
+
+  /// --------------------------------------------------------------------------
+  /// 🔏 5b. Edwards25519 / XEdDSA Arithmetic Helpers (RFC 8032 + Signal XEdDSA)
+  /// --------------------------------------------------------------------------
+
+  static BigInt _modP(BigInt x) {
+    final r = x % _p;
+    return r.isNegative ? r + _p : r;
+  }
+
+  /// คำนวณ (a', A'_bytes) จาก X25519 Private Key โดยปรับ sign bit ของ Ax ให้เป็นเลขคู่ (XEdDSA)
+  static (BigInt, List<int>) _getMyXEdDsaSigningIdentity() {
+    final priv = _myPrivateKey!;
+    final privHex = _bytesToHex(priv);
+    if (_cachedSignPrivHex == privHex &&
+        _cachedSignScalar != null &&
+        _cachedSignPubBytes != null) {
+      return (_cachedSignScalar!, _cachedSignPubBytes!);
+    }
+
+    final clamped = List<int>.from(priv);
+    clamped[0] &= 248;
+    clamped[31] &= 127;
+    clamped[31] |= 64;
+
+    final a = _bytesToBigIntLE(clamped);
+    final affine = _edToAffine(_edScalarMul(a, _edBasePoint));
+    var ax = affine.$1;
+    final ay = affine.$2;
+    var aPrime = a % _edL;
+    if (ax.isOdd) {
+      aPrime = (_edL - aPrime) % _edL;
+      ax = _modP(-ax);
+    }
+
+    final aPubBytes = _edEncodePoint(ax, ay);
+    _cachedSignPrivHex = privHex;
+    _cachedSignScalar = aPrime;
+    _cachedSignPubBytes = aPubBytes;
+    return (aPrime, aPubBytes);
+  }
+
+  /// คำนวณ Challenge Scalar h ∈ [0, L) จากจุด R, Public Point A', senderId และข้อมูล
+  static BigInt _computeXEdDsaChallenge(
+    List<int> rBytes,
+    List<int> aPubBytes,
+    String senderId,
+    String data,
+  ) {
+    final payload = utf8.encode('DATA_SIG_V3::$senderId::$data');
+    final h1 = _sha256([
+      ...utf8.encode('BantawanXEdDSA_H1'),
+      ...rBytes,
+      ...aPubBytes,
+      ...payload,
+    ]);
+    final h2 = _sha256([
+      ...utf8.encode('BantawanXEdDSA_H2'),
+      ...rBytes,
+      ...aPubBytes,
+      ...payload,
+    ]);
+    return _bytesToBigIntLE([...h1, ...h2]) % _edL;
+  }
+
+  /// การบวกจุดบน Twisted Edwards Curve ด้วย Extended Homogeneous Coordinates (X, Y, Z, T)
+  static List<BigInt> _edAdd(List<BigInt> p1, List<BigInt> p2) {
+    final a = _modP((p1[1] - p1[0]) * (p2[1] - p2[0]));
+    final b = _modP((p1[1] + p1[0]) * (p2[1] + p2[0]));
+    final c = _modP(_modP(p1[3] * BigInt.two) * _modP(_edD * p2[3]));
+    final d = _modP(p1[2] * BigInt.two * p2[2]);
+    final e = _modP(b - a);
+    final f = _modP(d - c);
+    final g = _modP(d + c);
+    final h = _modP(b + a);
+    return [
+      _modP(e * f),
+      _modP(g * h),
+      _modP(f * g),
+      _modP(e * h),
+    ];
+  }
+
+  /// การคูณจุดกับสเกลาร์บน Edwards25519
+  static List<BigInt> _edScalarMul(BigInt scalar, List<BigInt> point) {
+    var result = <BigInt>[BigInt.zero, BigInt.one, BigInt.one, BigInt.zero];
+    var addend = point;
+    var k = scalar;
+    while (k > BigInt.zero) {
+      if (k.isOdd) {
+        result = _edAdd(result, addend);
+      }
+      addend = _edAdd(addend, addend);
+      k >>= 1;
+    }
+    return result;
+  }
+
+  /// แปลงพิกัด Extended (X, Y, Z, T) กลับเป็น Affine (x, y)
+  static (BigInt, BigInt) _edToAffine(List<BigInt> point) {
+    final zInv = point[2].modInverse(_p);
+    return (_modP(point[0] * zInv), _modP(point[1] * zInv));
+  }
+
+  /// กู้คืนพิกัด x จาก y และ signBit บน Edwards25519 (RFC 8032 Section 5.1.3)
+  static BigInt? _edRecoverX(BigInt y, int signBit) {
+    final y2 = _modP(y * y);
+    final u = _modP(y2 - BigInt.one);
+    final v = _modP(_edD * y2 + BigInt.one);
+    if (v == BigInt.zero) return null;
+    final v3 = _modP(_modP(v * v) * v);
+    final v7 = _modP(_modP(v3 * v3) * v);
+    var x = _modP(
+      _modP(u * v3) * _modP(u * v7).modPow((_p - BigInt.from(5)) >> 3, _p),
+    );
+    final vx2 = _modP(v * _modP(x * x));
+    if (vx2 != u) {
+      if (vx2 == _modP(-u)) {
+        x = _modP(x * _edSqrtM1);
+      } else {
+        return null;
+      }
+    }
+    if (x == BigInt.zero && signBit == 1) return null;
+    final xBit = x.isOdd ? 1 : 0;
+    if (xBit != signBit) {
+      x = _modP(-x);
+    }
+    return x;
+  }
+
+  /// เข้ารหัสจุด Edwards (x, y) เป็น 32-byte compressed point (RFC 8032)
+  static List<int> _edEncodePoint(BigInt x, BigInt y) {
+    final out = _bigIntToBytesLE(y, 32);
+    if (x.isOdd) {
+      out[31] |= 0x80;
+    }
+    return out;
+  }
+
+  /// ถอดรหัส 32-byte compressed point กลับเป็น Extended Coordinates บน Edwards25519
+  static List<BigInt>? _edDecodePoint(List<int> bytes) {
+    if (bytes.length != 32) return null;
+    final signBit = (bytes[31] >> 7) & 1;
+    final yBytes = List<int>.from(bytes);
+    yBytes[31] &= 0x7f;
+    final y = _bytesToBigIntLE(yBytes);
+    if (y >= _p) return null;
+    final x = _edRecoverX(y, signBit);
+    if (x == null) return null;
+    return [x, y, BigInt.one, _modP(x * y)];
+  }
+
+  /// แปลง X25519 Public Key (Montgomery u) เป็นจุด A' บน Edwards25519 (sign bit = 0)
+  static List<BigInt>? _montgomeryUToEdwardsPoint(List<int> uBytes) {
+    if (uBytes.length != 32) return null;
+    final cleanU = List<int>.from(uBytes);
+    cleanU[31] &= 0x7f;
+    final u = _bytesToBigIntLE(cleanU);
+    if (u >= _p) return null;
+    final uPlusOne = _modP(u + BigInt.one);
+    if (uPlusOne == BigInt.zero) return null;
+    final y = _modP(_modP(u - BigInt.one) * uPlusOne.modInverse(_p));
+    final x = _edRecoverX(y, 0);
+    if (x == null) return null;
+    if (x == BigInt.zero && y == BigInt.one) return null;
+    return [x, y, BigInt.one, _modP(x * y)];
+  }
+
+  static BigInt _bytesToBigIntLE(List<int> bytes) {
+    var result = BigInt.zero;
+    for (int i = bytes.length - 1; i >= 0; i--) {
+      result = (result << 8) | BigInt.from(bytes[i]);
+    }
+    return result;
+  }
+
+  static List<int> _bigIntToBytesLE(BigInt value, int length) {
+    final out = List<int>.filled(length, 0);
+    var temp = value;
+    for (int i = 0; i < length; i++) {
+      out[i] = (temp & BigInt.from(0xff)).toInt();
+      temp >>= 8;
+    }
+    return out;
+  }
+
+  /// เปรียบเทียบ String แบบ Constant-Time เพื่อป้องกัน Timing Side-Channel Attack
+  static bool _constantTimeEquals(String a, String b) {
+    final aBytes = utf8.encode(a);
+    final bBytes = utf8.encode(b);
+    if (aBytes.length != bBytes.length) return false;
+    int diff = 0;
+    for (int i = 0; i < aBytes.length; i++) {
+      diff |= aBytes[i] ^ bBytes[i];
+    }
+    return diff == 0;
   }
 
   /// --------------------------------------------------------------------------

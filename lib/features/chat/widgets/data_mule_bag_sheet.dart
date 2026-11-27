@@ -35,12 +35,15 @@ class DataMuleBagSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final envelopes = service.carriedEnvelopes;
-    final size = MediaQuery.of(context).size;
-    final l10n = AppLocalizations.of(context);
-    final isThai = Localizations.localeOf(context).languageCode == 'th';
+    return ListenableBuilder(
+      listenable: service,
+      builder: (context, _) {
+        final envelopes = service.carriedEnvelopes;
+        final size = MediaQuery.of(context).size;
+        final l10n = AppLocalizations.of(context);
+        final isThai = Localizations.localeOf(context).languageCode == 'th';
 
-    return Container(
+        return Container(
       constraints: BoxConstraints(maxHeight: size.height * 0.85),
       decoration: BoxDecoration(
         color: const Color(0xFF0F141C).withValues(alpha: 0.96),
@@ -237,6 +240,8 @@ class DataMuleBagSheet extends StatelessWidget {
           ),
         ),
       ),
+    );
+      },
     );
   }
 

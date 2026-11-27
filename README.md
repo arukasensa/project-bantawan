@@ -6,17 +6,17 @@
 
 ## 📚 เอกสารประกอบโครงการ (Project Documentation Index)
 
-เอกสารทางเทคนิคและสถาปัตยกรรมฉบับสมบูรณ์จัดเก็บเป็นหมวดหมู่อยู่ในโฟลเดอร์ **[`docs/`](file:///f:/flutter1/flutter1/docs/README.md)**:
+เอกสารทางเทคนิคและสถาปัตยกรรมฉบับสมบูรณ์จัดเก็บเป็นหมวดหมู่อยู่ในโฟลเดอร์ **[`docs/`](docs/README.md)**:
 
 | หมวดหมู่ | เอกสารหลัก | รายละเอียดและขอบเขตเนื้อหา | ลิงก์เข้าชม |
 |---|---|---|---|
-| **Architecture** | **System Architecture** | สถาปัตยกรรมระบบ Clean Feature-First, State Management, SQLite V6 | [SYSTEM_ARCHITECTURE.md](docs/architecture/SYSTEM_ARCHITECTURE.md) |
+| **Architecture** | **System Architecture** | สถาปัตยกรรมระบบ Clean Feature-First, State Management, SQLite V9 | [SYSTEM_ARCHITECTURE.md](docs/architecture/SYSTEM_ARCHITECTURE.md) |
 | **Mesh Protocol**| **Mesh Routing Protocol** | เจาะลึกวิทยุสื่อสาร Multi-hop Flooding Relay, Dynamic Hop, Data Mule | [MESH_ROUTING.md](docs/architecture/MESH_ROUTING.md) |
 | **Offline-First** | **Offline Storage Design** | กลยุทธ์การทำงานออฟไลน์ 100%, Slippy Map Tiling, Cache Eviction | [OFFLINE_DESIGN.md](docs/architecture/OFFLINE_DESIGN.md) |
 | **GIS & Maps**   | **Map Module Deep Dive** | ระบบแผนที่ 3 สไตล์, OfflineFallbackTileProvider, POI Pipeline | [MAP_MODULE.md](docs/modules/MAP_MODULE.md) |
 | **REST APIs**    | **API Documentation** | สเปกและตัวอย่างคำขอ Longdo Map, OSM Overpass, OSRM, Open-Meteo | [API_DOCUMENTATION.md](docs/api/API_DOCUMENTATION.md) |
 | **Guides**       | **Installation & Deploy**| คู่มือการติดตั้งและคำแนะนำการคอมไพล์ Production APK / Release | [INSTALL.md](docs/guides/INSTALL.md) \| [DEPLOY.md](docs/guides/DEPLOYMENT.md) |
-| **Change Log**   | **Version History** | บันทึกประวัติการพัฒนาและฟีเจอร์ใหม่แต่ละเวอร์ชัน (v1.0.0 - v1.8.0) | [CHANGELOG.md](CHANGELOG.md) |
+| **Change Log**   | **Version History** | บันทึกประวัติการพัฒนาและฟีเจอร์ใหม่แต่ละเวอร์ชัน (v1.0.0 - v1.10.0) | [CHANGELOG.md](CHANGELOG.md) |
 
 > 📌 *ดูสารบัญและแผนผังเอกสารฉบับเต็มได้ที่ [docs/README.md](docs/README.md)*
 
@@ -62,8 +62,8 @@
 * **State Management**: Provider Pattern (`provider: ^6.1.1`)
 * **GIS Map Engine**: `flutter_map: ^6.1.0` และ `latlong2: ^0.9.0`
 * **Mesh Network Protocol**: Google Nearby Connections API (`nearby_connections: ^4.3.0`)
-* **Encryption**: AES-256-CTR, X25519 ECDH, HKDF-SHA256, HMAC-SHA256
-* **Database & Persistence**: SQLite (`sqflite: ^2.3.3+1`) Schema V6 & SharedPreferences
+* **Encryption**: AES-256-CTR, X25519 ECDH (RFC 7748), XEdDSA Signatures, HKDF-SHA256, HMAC-SHA256
+* **Database & Persistence**: SQLite (`sqflite: ^2.3.3+1`) Schema V9 & SharedPreferences
 * **Hardware & Sensors**: `geolocator`, `flutter_compass`, `torch_light`, `audioplayers`, `flutter_tts`, `record`
 
 ---
@@ -77,7 +77,7 @@ lib/
 ├── navigation/                        # Main Navigation Shell (Floating Glassmorphism Bar)
 ├── providers/                         # Shared ViewModels (MapProvider, ProfileProvider)
 └── features/                          # Feature-First Architecture Modules
-    ├── chat/                          # ระบบแชทออฟไลน์ Mesh Relay, E2EE, Data Mule, SQLite V6
+    ├── chat/                          # ระบบแชทออฟไลน์ Mesh Relay, E2EE, Data Mule, SQLite V9
     ├── map/                           # ระบบแผนที่ GIS, Offline Tile Fallback, POI Markers
     ├── survival/                      # เครื่องมือยังชีพ, Hike Tracker, เข็มทิศ, ไซเรน SOS
     ├── first_aid/                     # คู่มือปฐมพยาบาล, CPR Metronome, Tourniquet

@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 650" width="320" height="650">
+  <defs>
+    <clipPath id="screenClip"><rect x="12" y="12" width="296" height="626" rx="28"/></clipPath>
+    <linearGradient id="bezelGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#334155"/>
+      <stop offset="50%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="cyanGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <linearGradient id="redGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#EF4444"/>
+      <stop offset="100%" stop-color="#B91C1C"/>
+    </linearGradient>
+    <linearGradient id="emeraldGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+  </defs>
+  <!-- Phone Outer Frame -->
+  <rect x="4" y="4" width="312" height="642" rx="34" fill="url(#bezelGrad)" stroke="#475569" stroke-width="1.5"/>
+  <rect x="12" y="12" width="296" height="626" rx="28" fill="#080A16"/>
+  <g clip-path="url(#screenClip)">
+    <!-- Subtle Tactical Grid -->
+    <g stroke="#38BDF8" stroke-opacity="0.045" stroke-width="1">
+      <line x1="60" y1="12" x2="60" y2="638"/><line x1="120" y1="12" x2="120" y2="638"/>
+      <line x1="180" y1="12" x2="180" y2="638"/><line x1="240" y1="12" x2="240" y2="638"/>
+      <line x1="12" y1="120" x2="308" y2="120"/><line x1="12" y1="240" x2="308" y2="240"/>
+      <line x1="12" y1="360" x2="308" y2="360"/><line x1="12" y1="480" x2="308" y2="480"/>
+    </g>
+    <!-- Status Bar -->
+    <text x="32" y="34" fill="#E2E8F0" font-family="Segoe UI,sans-serif" font-size="10.5" font-weight="700">09:41</text>
+    <rect x="128" y="21" width="64" height="16" rx="8" fill="#020617"/>
+    <circle cx="177" cy="29" r="3" fill="#1E293B"/>
+    <g fill="#E2E8F0" font-family="Segoe UI,sans-serif" font-size="9.5">
+      <text x="238" y="34">BT</text>
+      <rect x="256" y="26" width="18" height="9" rx="2" fill="none" stroke="#E2E8F0" stroke-width="1.1"/>
+      <rect x="258" y="28" width="13" height="5" rx="1" fill="#22C55E"/>
+      <rect x="275" y="28.5" width="2" height="4" rx="0.5" fill="#E2E8F0"/>
+    </g>
+      <text x="24" y="66" fill="#FFFFFF" font-family="Prompt,sans-serif" font-size="20" font-weight="700">people</text>
+  <text x="24" y="83" fill="#34D399" font-family="Sarabun,sans-serif" font-size="10" font-weight="700">📡 #mesh (3 คนในระยะ • 1 อยู่นอกระยะ)</text>
+  <rect x="208" y="52" width="26" height="26" rx="8" fill="#1E293B"/><text x="221" y="69" text-anchor="middle" fill="#C084FC" font-size="12">⇄</text>
+  <rect x="239" y="52" width="26" height="26" rx="8" fill="#1E293B"/><text x="252" y="69" text-anchor="middle" fill="#38BDF8" font-size="12">⛶</text>
+  <rect x="270" y="52" width="26" height="26" rx="8" fill="#1E293B"/><text x="283" y="69" text-anchor="middle" fill="#FFFFFF" font-size="12">✕</text>
+  <!-- Peer 1: Direct -->
+  <rect x="22" y="102" width="276" height="78" rx="14" fill="#1E293B" stroke="rgba(56,189,248,0.35)"/>
+  <circle cx="48" cy="141" r="16" fill="rgba(16,185,129,0.2)"/><circle cx="48" cy="141" r="6" fill="#22C55E"/>
+  <text x="74" y="129" fill="#FFFFFF" font-family="Prompt,sans-serif" font-size="13" font-weight="700">หมอสมศักดิ์ 🔒</text>
+  <text x="74" y="147" fill="#34D399" font-family="Sarabun,sans-serif" font-size="9.8" font-weight="700">🟢 ต่อตรง (Direct 1 Hop) • ยืนยันแล้ว</text>
+  <text x="74" y="164" fill="#94A3B8" font-family="Sarabun,sans-serif" font-size="9.5">🩺 กรุ๊ป B+ • แตะดูบัตรการแพทย์</text>
+  <rect x="234" y="128" width="52" height="26" rx="13" fill="#7C3AED"/><text x="260" y="145" text-anchor="middle" fill="#FFFFFF" font-size="10.5" font-weight="700">แชท</text>
+  <!-- Peer 2: Relay 2 Hops -->
+  <rect x="22" y="192" width="276" height="78" rx="14" fill="#1E293B" stroke="rgba(168,85,247,0.35)"/>
+  <circle cx="48" cy="231" r="16" fill="rgba(168,85,247,0.2)"/><circle cx="48" cy="231" r="6" fill="#A855F7"/>
+  <text x="74" y="219" fill="#FFFFFF" font-family="Prompt,sans-serif" font-size="13" font-weight="700">ทีมกู้ภัย 02</text>
+  <text x="74" y="237" fill="#D8B4FE" font-family="Sarabun,sans-serif" font-size="9.8" font-weight="700">🟣 รีเลย์ข้ามโหนด (RELAY 2 HOPS)</text>
+  <text x="74" y="254" fill="#94A3B8" font-family="Sarabun,sans-serif" font-size="9.5">เส้นทางผ่าน: หมอสมศักดิ์</text>
+  <rect x="234" y="218" width="52" height="26" rx="13" fill="#7C3AED"/><text x="260" y="235" text-anchor="middle" fill="#FFFFFF" font-size="10.5" font-weight="700">แชท</text>
+  <!-- Peer 3: Relay 4 Hops -->
+  <rect x="22" y="282" width="276" height="78" rx="14" fill="#1E293B" stroke="rgba(168,85,247,0.35)"/>
+  <circle cx="48" cy="321" r="16" fill="rgba(168,85,247,0.2)"/><circle cx="48" cy="321" r="6" fill="#A855F7"/>
+  <text x="74" y="309" fill="#FFFFFF" font-family="Prompt,sans-serif" font-size="13" font-weight="700">ศูนย์อพยพ มทร.</text>
+  <text x="74" y="327" fill="#D8B4FE" font-family="Sarabun,sans-serif" font-size="9.8" font-weight="700">🟣 รีเลย์ข้ามโหนด (RELAY 4 HOPS)</text>
+  <text x="74" y="344" fill="#94A3B8" font-family="Sarabun,sans-serif" font-size="9.5">รองรับแชทส่วนตัว E2EE สูงสุด 5 ทอด</text>
+  <rect x="234" y="308" width="52" height="26" rx="13" fill="#7C3AED"/><text x="260" y="325" text-anchor="middle" fill="#FFFFFF" font-size="10.5" font-weight="700">แชท</text>
+  <!-- Peer 4: Offline -->
+  <text x="24" y="384" fill="#64748B" font-family="Prompt,sans-serif" font-size="10.5">อยู่นอกระยะสัญญาณ (ฝากข้อความ / Data Mule ได้)</text>
+  <rect x="22" y="394" width="276" height="78" rx="14" fill="#0F172A" stroke="rgba(255,255,255,0.08)"/>
+  <circle cx="48" cy="433" r="16" fill="rgba(100,116,139,0.2)"/><circle cx="48" cy="433" r="6" fill="#64748B"/>
+  <text x="74" y="421" fill="#CBD5E1" font-family="Prompt,sans-serif" font-size="13" font-weight="700">นุ่น 🔒</text>
+  <text x="74" y="439" fill="#94A3B8" font-family="Sarabun,sans-serif" font-size="9.8">⚪ อยู่นอกระยะ • ยืนยัน Key แล้ว</text>
+  <rect x="210" y="420" width="76" height="26" rx="13" fill="rgba(245,158,11,0.2)" stroke="#F59E0B" stroke-width="0.9"/>
+  <text x="248" y="437" text-anchor="middle" fill="#FBBF24" font-size="9.8" font-weight="700">🎒 ฝากข้อความ</text>
+  <g><circle cx="282" cy="140" r="10" fill="#0EA5E9" stroke="#FFFFFF" stroke-width="1.8"/><text x="282" y="143.8" text-anchor="middle" fill="#FFFFFF" font-family="Prompt,sans-serif" font-size="10.5" font-weight="700">1</text></g>
+  <g><circle cx="282" cy="230" r="10" fill="#0EA5E9" stroke="#FFFFFF" stroke-width="1.8"/><text x="282" y="233.8" text-anchor="middle" fill="#FFFFFF" font-family="Prompt,sans-serif" font-size="10.5" font-weight="700">2</text></g>
+  <g><circle cx="282" cy="432" r="10" fill="#0EA5E9" stroke="#FFFFFF" stroke-width="1.8"/><text x="282" y="435.8" text-anchor="middle" fill="#FFFFFF" font-family="Prompt,sans-serif" font-size="10.5" font-weight="700">3</text></g>
+    
+    <!-- Home Indicator -->
+    <rect x="115" y="627" width="90" height="4" rx="2" fill="rgba(255,255,255,0.28)"/>
+  </g>
+</svg>

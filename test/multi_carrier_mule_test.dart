@@ -1,7 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter1/features/chat/models/mule_envelope.dart';
+import 'package:flutter1/features/chat/services/nearby_service.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('Multi-Carrier Mule & Opportunistic DTN Relay Tests', () {
     test('MuleEnvelope handles maxHops, canRelay, and incrementHop correctly', () {
       final now = DateTime.now();
@@ -283,6 +286,32 @@ void main() {
       envelope = envelope.incrementHop(); // Hop 5 -> reaches ceiling
       expect(envelope.hopCarryCount, 5);
       expect(envelope.canRelay, isFalse); // Max hops reached!
+    });
+
+    test('Data Mule anti-storm cache prevents duplicate relay and receipt sends per peer and resets on disconnect', () {
+      final service = NearbyService();
+      const peerId = 'node_carrier_b';
+      const envId = 'env_storm_guard_01';
+
+      service.clearMuleSyncCacheForPeer(peerId);
+
+      // First encounter: both relay and receipt are allowed
+      expect(service.shouldRelayMuleToPeer(peerId, envId), isTrue);
+      expect(service.shouldSendMuleReceiptToPeer(peerId, envId), isTrue);
+
+      // Once sent, subsequent 6s peer announces must NOT re-send duplicates
+      service.recordMuleRelayedToPeer(peerId, envId);
+      service.recordMuleReceiptSentToPeer(peerId, envId);
+      expect(service.shouldRelayMuleToPeer(peerId, envId), isFalse);
+      expect(service.shouldSendMuleReceiptToPeer(peerId, envId), isFalse);
+
+      // Another peer is unaffected
+      expect(service.shouldRelayMuleToPeer('node_carrier_c', envId), isTrue);
+
+      // After peer disconnects and cache clears, re-encounter can sync again
+      service.clearMuleSyncCacheForPeer(peerId);
+      expect(service.shouldRelayMuleToPeer(peerId, envId), isTrue);
+      expect(service.shouldSendMuleReceiptToPeer(peerId, envId), isTrue);
     });
   });
 }

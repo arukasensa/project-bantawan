@@ -1911,13 +1911,14 @@ class _NearbyChatScreenState extends State<NearbyChatScreen>
                   ),
                 ),
               ElevatedButton.icon(
-                onPressed: () {
+                onPressed: () async {
                   HapticFeedback.selectionClick();
                   setState(() {
                     _activePrivatePeer = peer.peerId;
                     _activePrivatePeerName = peer.peerName;
                   });
                   service.activeChatPeerId = peer.peerId;
+                  await service.loadPrivateConversationHistory(peer.peerId);
                   service.sendReadAckForPeer(peer.peerId);
                 },
                 icon: Icon(
@@ -2166,13 +2167,14 @@ class _NearbyChatScreenState extends State<NearbyChatScreen>
       context,
       peer: peer,
       service: service,
-      onStartChat: () {
+      onStartChat: () async {
         setState(() {
           _activePrivatePeer = peer.peerId;
           _activePrivatePeerName = peer.peerName;
           _currentTabIndex = 1; // สลับไปยังแท็บแชทส่วนตัว
         });
         service.activeChatPeerId = peer.peerId;
+        await service.loadPrivateConversationHistory(peer.peerId);
         service.sendReadAckForPeer(peer.peerId);
       },
     );
@@ -4254,7 +4256,7 @@ class _NearbyChatScreenState extends State<NearbyChatScreen>
                             targetPeer.hopCount < 99 &&
                             service.getPeerConnectionStatus(targetPeer) != PeerConnectionStatus.offline;
 
-                        if (!isTargetReachable && (targetPeer == null || targetPeer.hopCount >= 99) && service.connectedDevices.isNotEmpty) {
+                        if (!isTargetReachable && service.connectedDevices.isNotEmpty) {
                           // 🎒 ปลายทางออฟไลน์และไม่อยู่ใน Mesh แต่มีอุปกรณ์อื่นเชื่อมต่ออยู่ -> แสดงตัวเลือกฝากคนเดินสาร (Data Mule) หรือรอส่งเอง
                           _showOfflineSendChoiceModal(
                             service: service,
@@ -4577,11 +4579,20 @@ class _NearbyChatScreenState extends State<NearbyChatScreen>
                       recipientId: recipientId,
                       recipientName: recipientName,
                       content: content,
+                      forceQueueOffline: true,
                     );
+                    if (!mounted) return;
                     if (err == null) {
                       _msgController.clear();
                       setState(() {});
                       _showStoreAndForwardSuccessBanner(recipientName: recipientName);
+                    } else {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(err, style: const TextStyle(color: Colors.white)),
+                          backgroundColor: Colors.deepOrange.shade800,
+                        ),
+                      );
                     }
                   },
                   borderRadius: BorderRadius.circular(16),

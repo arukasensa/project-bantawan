@@ -30,9 +30,9 @@ class ChatDatabaseHelper {
 
   ChatDatabaseHelper._internal();
 
-  /// ชื่อไฟล์ฐานข้อมูล SQLite และเวอร์ชัน Schema (V8: เพิ่ม recipientCallsign สำหรับชื่อผู้รับใน Data Mule)
+  /// ชื่อไฟล์ฐานข้อมูล SQLite และเวอร์ชัน Schema (V9: เพิ่มตาราง mule_receipts เก็บใบเสร็จถาวร + default maxHops = 5)
   static const String _dbName = 'bantawan_chat.db';
-  static const int _dbVersion = 8;
+  static const int _dbVersion = 9;
 
   /// ชื่อตารางจัดเก็บข้อความ
   static const String tableMessages = 'messages';
@@ -48,6 +48,9 @@ class ChatDatabaseHelper {
 
   /// 🎒 ชื่อตารางซองจดหมายคนเดินสาร (Data Mule Envelopes Store-Carry-and-Forward)
   static const String tableMuleEnvelopes = 'mule_envelopes';
+
+  /// 📜 ชื่อตารางใบเสร็จยืนยันส่งมอบซองจดหมายคนเดินสาร (Persistent Data Mule Delivery Receipts / Anti-Packet Vaccine)
+  static const String tableMuleReceipts = 'mule_receipts';
 
   // --- ชื่อคอลัมน์ในตาราง SQLite ---
   static const String colId = 'id';
@@ -194,7 +197,7 @@ class ChatDatabaseHelper {
         createdAt TEXT NOT NULL,
         expiresAt TEXT NOT NULL,
         hopCarryCount INTEGER NOT NULL DEFAULT 0,
-        maxHops INTEGER NOT NULL DEFAULT 3,
+        maxHops INTEGER NOT NULL DEFAULT 5,
         status TEXT NOT NULL DEFAULT 'CARRIED'
       )
     ''');
@@ -207,6 +210,19 @@ class ChatDatabaseHelper {
     await db.execute('''
       CREATE INDEX idx_mule_expires
       ON $tableMuleEnvelopes (expiresAt)
+    ''');
+
+    // 📜 ตาราง Mule Delivery Receipts เก็บใบเสร็จยืนยันการส่งมอบข้ามการเปิด-ปิดแอป
+    await db.execute('''
+      CREATE TABLE $tableMuleReceipts (
+        envelopeId TEXT PRIMARY KEY,
+        createdAt TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE INDEX idx_mule_receipts_created
+      ON $tableMuleReceipts (createdAt)
     ''');
   }
 
@@ -313,6 +329,18 @@ class ChatDatabaseHelper {
         debugPrint('[SQLITE MIGRATION] recipientCallsign column addition error: $e');
       }
     }
+    if (oldVersion < 9) {
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS $tableMuleReceipts (
+          envelopeId TEXT PRIMARY KEY,
+          createdAt TEXT NOT NULL
+        )
+      ''');
+      await db.execute('''
+        CREATE INDEX IF NOT EXISTS idx_mule_receipts_created
+        ON $tableMuleReceipts (createdAt)
+      ''');
+    }
   }
 
   /// 🔑 คำนวณ Conversation ID สำหรับจัดกลุ่มห้องแชทแยกอิสระ
@@ -397,15 +425,25 @@ class ChatDatabaseHelper {
   }
 
   /// 🔄 อัปเดตสถานะการส่งข้อความ (เช่น เปลี่ยนเป็น 'DELIVERED' หรือ 'READ')
+  /// ป้องกันการลดระดับสถานะจาก 'READ' กลับไปเป็นสถานะก่อนหน้า
   Future<void> updateMessageStatus(String messageId, String status) async {
     try {
       final db = await database;
-      await db.update(
-        tableMessages,
-        {colStatus: status},
-        where: '$colId = ?',
-        whereArgs: [messageId],
-      );
+      if (status == 'READ') {
+        await db.update(
+          tableMessages,
+          {colStatus: status},
+          where: '$colId = ?',
+          whereArgs: [messageId],
+        );
+      } else {
+        await db.update(
+          tableMessages,
+          {colStatus: status},
+          where: '$colId = ? AND $colStatus != ?',
+          whereArgs: [messageId, 'READ'],
+        );
+      }
     } catch (e) {
       debugPrint('[SQLITE ERROR] updateMessageStatus failed: $e');
     }
@@ -452,6 +490,41 @@ class ChatDatabaseHelper {
   /// 📖 โหลดเฉพาะข้อความในห้องแชทสาธารณะ
   Future<List<NearbyMessage>> getPublicMessages({int limit = 100}) async {
     return getMessagesByConversation('PUBLIC', limit: limit);
+  }
+
+  /// 📖 โหลดข้อความล่าสุดทั้งห้องสาธารณะและแชทส่วนตัวทั้งหมดสำหรับเริ่มต้นแอป
+  /// จำกัดจำนวนแต่ละกลุ่มเพื่อคุมขนาด RAM แต่ยังคงประวัติแชทส่วนตัว, PENDING และ MULE_CARRIED ครบถ้วน
+  Future<List<NearbyMessage>> getRecentMessages({
+    int publicLimit = 100,
+    int privateLimit = 300,
+  }) async {
+    try {
+      final db = await database;
+      final publicMaps = await db.query(
+        tableMessages,
+        where: '$colConversationId = ?',
+        whereArgs: ['PUBLIC'],
+        orderBy: '$colTimestamp DESC',
+        limit: publicLimit,
+      );
+      final privateMaps = await db.query(
+        tableMessages,
+        where: '$colConversationId != ?',
+        whereArgs: ['PUBLIC'],
+        orderBy: '$colTimestamp DESC',
+        limit: privateLimit,
+      );
+
+      final combined = <NearbyMessage>[
+        ...publicMaps.map(_fromMap),
+        ...privateMaps.map(_fromMap),
+      ];
+      combined.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+      return combined;
+    } catch (e) {
+      debugPrint('[SQLITE ERROR] getRecentMessages failed: $e');
+      return [];
+    }
   }
 
   /// 🗑️ ลบประวัติข้อความในห้องที่เลือก (เช่น ล้างแชทส่วนตัวกับ peerId หรือล้างแชทสาธารณะ)
@@ -913,8 +986,8 @@ class ChatDatabaseHelper {
     }
   }
 
-  /// 🔍 ค้นหาซองจดหมายที่ต้องส่งมอบให้โหนดผู้รับที่เพิ่งค้นพบ
-  /// รองรับทั้งรหัสโหนดเฉพาะบุคคล หรือข้อความขอความช่วยเหลือฉุกเฉิน (isUrgentSOS)
+  /// 🔍 ค้นหาซองจดหมายที่จ่าหน้าถึงโหนดผู้รับเป้าหมายโดยตรง (Exact Recipient Handover)
+  /// หมายเหตุ: ซองที่ติดธง isUrgentSOS จะได้ลำดับความสำคัญสูงสุดทั้งใน Handover และใน getEnvelopesForRelay
   Future<List<MuleEnvelope>> getEnvelopesForRecipient(String recipientNodeId) async {
     try {
       final db = await database;
@@ -922,8 +995,8 @@ class ChatDatabaseHelper {
 
       final maps = await db.query(
         tableMuleEnvelopes,
-        where: 'status = ? AND expiresAt > ? AND (recipientNodeId = ? OR isUrgentSOS = 1 OR recipientNodeId = ? OR recipientNodeId = ?)',
-        whereArgs: ['CARRIED', now, recipientNodeId, '@RESCUE_TEAM', '@PUBLIC_SOS'],
+        where: 'status = ? AND expiresAt > ? AND recipientNodeId = ?',
+        whereArgs: ['CARRIED', now, recipientNodeId],
         orderBy: 'isUrgentSOS DESC, createdAt ASC',
       );
 
@@ -1075,6 +1148,74 @@ class ChatDatabaseHelper {
         'urgentCount': 0,
         'totalSizeBytes': 0,
       };
+    }
+  }
+
+  // ==========================================================================
+  // 📜 Persistent Data Mule Delivery Receipts (Anti-Packet Vaccine Store)
+  // ==========================================================================
+
+  /// 💾 บันทึกใบเสร็จยืนยันการส่งมอบซองจดหมายลง SQLite เพื่อคงอยู่ข้ามการปิด-เปิดแอป
+  Future<void> insertMuleReceipt(String envelopeId) async {
+    try {
+      final db = await database;
+      await db.insert(
+        tableMuleReceipts,
+        {
+          'envelopeId': envelopeId,
+          'createdAt': DateTime.now().toIso8601String(),
+        },
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    } catch (e) {
+      debugPrint('[MuleDB Error] insertMuleReceipt failed: $e');
+    }
+  }
+
+  /// 📖 โหลดรายการใบเสร็จยืนยันการส่งมอบที่ยังไม่หมดอายุ (รวมซองที่สถานะ DELIVERED)
+  Future<Set<String>> getActiveMuleReceipts({int retentionDays = 3}) async {
+    try {
+      final db = await database;
+      final cutoff = DateTime.now().subtract(Duration(days: retentionDays)).toIso8601String();
+      final receiptRows = await db.query(
+        tableMuleReceipts,
+        columns: ['envelopeId'],
+        where: 'createdAt > ?',
+        whereArgs: [cutoff],
+      );
+      final deliveredRows = await db.query(
+        tableMuleEnvelopes,
+        columns: ['envelopeId'],
+        where: 'status = ? AND createdAt > ?',
+        whereArgs: ['DELIVERED', cutoff],
+      );
+      return {
+        for (final row in receiptRows) row['envelopeId'] as String,
+        for (final row in deliveredRows) row['envelopeId'] as String,
+      };
+    } catch (e) {
+      debugPrint('[MuleDB Error] getActiveMuleReceipts failed: $e');
+      return {};
+    }
+  }
+
+  /// 🧹 ลบใบเสร็จยืนยันการส่งมอบที่เก่าเกินระยะเวลาเก็บรักษา (Default 3 วัน)
+  Future<int> purgeExpiredMuleReceipts({int retentionDays = 3}) async {
+    try {
+      final db = await database;
+      final cutoff = DateTime.now().subtract(Duration(days: retentionDays)).toIso8601String();
+      final count = await db.delete(
+        tableMuleReceipts,
+        where: 'createdAt <= ?',
+        whereArgs: [cutoff],
+      );
+      if (count > 0) {
+        debugPrint('[MuleDB] 🧹 Purged $count expired mule delivery receipts (> ${retentionDays}d).');
+      }
+      return count;
+    } catch (e) {
+      debugPrint('[MuleDB Error] purgeExpiredMuleReceipts failed: $e');
+      return 0;
     }
   }
 }

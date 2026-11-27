@@ -293,6 +293,77 @@ void main() {
       expect(peer.isReachable, isFalse);
       expect(peer.isDirect, isFalse);
     });
+
+    test('shouldQueuePrivateMessageOffline queues offline/timed-out peers even when other neighbors are connected', () {
+      final service = NearbyService();
+      service.connectedDevices.clear();
+      service.discoveredMeshPeers.clear();
+      service.clearReversePathsForTesting();
+
+      // Another neighbor (Node B) is connected, so connectedDevices is NOT empty
+      service.connectedDevices['ep_b'] = 'Node B';
+
+      // Case 1: Target peer timed out (hopCount still 1, but lastSeen 90s ago -> offline)
+      service.discoveredMeshPeers['node_c'] = MeshPeer(
+        peerId: 'node_c',
+        peerName: 'Node C',
+        publicKeyHex: 'key_c',
+        hopCount: 1,
+        directEndpoint: 'ep_c_old',
+        lastSeen: DateTime.now().subtract(const Duration(seconds: 90)),
+      );
+      expect(service.shouldQueuePrivateMessageOffline('node_c'), isTrue);
+
+      // Case 2: Target peer has hopCount 99 tombstone
+      service.discoveredMeshPeers['node_d'] = MeshPeer(
+        peerId: 'node_d',
+        peerName: 'Node D',
+        publicKeyHex: 'key_d',
+        hopCount: 99,
+      );
+      expect(service.shouldQueuePrivateMessageOffline('node_d'), isTrue);
+
+      // Case 3: Target peer is genuinely online (direct)
+      service.discoveredMeshPeers['node_b'] = MeshPeer(
+        peerId: 'node_b',
+        peerName: 'Node B',
+        publicKeyHex: 'key_b',
+        hopCount: 1,
+        directEndpoint: 'ep_b',
+        lastSeen: DateTime.now(),
+      );
+      expect(service.shouldQueuePrivateMessageOffline('node_b'), isFalse);
+
+      // Case 4: User explicitly chose Hold Locally (forceQueueOffline: true)
+      expect(
+        service.shouldQueuePrivateMessageOffline('node_b', forceQueueOffline: true),
+        isTrue,
+      );
+    });
+
+    test('MeshPeer.copyWith(clearDirectEndpoint: true) properly clears stale directEndpoint to null', () {
+      final peer = MeshPeer(
+        peerId: 'node_x',
+        peerName: 'Alpha',
+        publicKeyHex: 'key_x',
+        hopCount: 1,
+        directEndpoint: 'ep_old_123',
+      );
+
+      // Without flag, omitting directEndpoint preserves existing value
+      final renamed = peer.copyWith(peerName: 'Alpha_Updated');
+      expect(renamed.directEndpoint, equals('ep_old_123'));
+
+      // With clearDirectEndpoint: true, directEndpoint is explicitly cleared to null
+      final poisoned = peer.copyWith(
+        hopCount: 99,
+        clearDirectEndpoint: true,
+        lastSeen: DateTime.fromMillisecondsSinceEpoch(0),
+      );
+      expect(poisoned.directEndpoint, isNull);
+      expect(poisoned.hopCount, equals(99));
+      expect(poisoned.isReachable, isFalse);
+    });
   });
 }
 

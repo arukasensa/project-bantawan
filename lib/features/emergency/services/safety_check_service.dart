@@ -56,6 +56,7 @@ class SafetyCheckService extends ChangeNotifier {
   bool _isWarning = false;
   int _initialDurationSeconds = 0;
   bool _isInitialized = false;
+  bool _isTriggeringSos = false;
 
   SafetyCheckService() {
     init();
@@ -169,6 +170,8 @@ class SafetyCheckService extends ChangeNotifier {
   void _startTimer() {
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) async {
+      if (_isTriggeringSos) return;
+
       if (_remainingSeconds > 0) {
         _remainingSeconds--;
 
@@ -178,19 +181,28 @@ class SafetyCheckService extends ChangeNotifier {
           await _triggerWarning();
         }
 
-        // อัปเดตการแจ้งเตือนทุกๆ 60 วินาที หรือเมื่อเข้าสู่ Warning Phase
-        if (_remainingSeconds % 60 == 0 || _isWarning) {
+        // อัปเดตการแจ้งเตือนทุกๆ 60 วินาที หรือทุก 5 วินาทีในช่วง Warning Phase (ลด Notification rate-limit)
+        if (_remainingSeconds % 60 == 0 ||
+            (_isWarning && (_remainingSeconds % 5 == 0 || _remainingSeconds <= 10))) {
           _updateNotification();
         }
 
         notifyListeners();
       } else {
-        // เวลาหมด ยิง SOS ฉุกเฉินทันที
-        await _triggerSOS();
-        if (_isRecurring) {
-          await resetCheck();
-        } else {
-          await stopCheck();
+        // หยุด Timer ทันทีและล็อกธงก่อนยิง SOS ป้องกันการยิงซ้ำซ้อนระหว่างรอ GPS/SMS
+        _isTriggeringSos = true;
+        timer.cancel();
+        _timer = null;
+        try {
+          await _triggerSOS();
+          if (_isRecurring && _isActive) {
+            await resetCheck();
+            _startTimer();
+          } else {
+            await stopCheck();
+          }
+        } finally {
+          _isTriggeringSos = false;
         }
       }
     });
@@ -333,28 +345,48 @@ class SafetyCheckService extends ChangeNotifier {
   /// 📌 ยิงสัญญาณ SOS ฉุกเฉินอัตโนมัติเมื่อหมดเวลาโดยไม่ได้รับการยืนยัน
   Future<void> _triggerSOS() async {
     try {
-      // 1. ขอพิกัด GPS แม่นยำสูง ณ ขณะนั้น
-      Position position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-        ),
-      );
+      // 1. ขอพิกัด GPS พร้อม TimeLimit และ Fallback เป็นตำแหน่งล่าสุด (ไม่ให้ GPS ค้างจนขัดขวางการส่ง SOS)
+      Position? position;
+      try {
+        position = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 10),
+          ),
+        );
+      } catch (gpsError) {
+        debugPrint('[SafetyCheck] GPS live fix unavailable ($gpsError), trying last known position...');
+        try {
+          position = await Geolocator.getLastKnownPosition();
+        } catch (_) {}
+      }
 
       // 2. อ่านระดับแบตเตอรี่เพื่อรายงานในข้อความ SOS
-      final batteryLevel = await _battery.batteryLevel;
+      int? batteryLevel;
+      try {
+        batteryLevel = await _battery.batteryLevel;
+      } catch (_) {}
 
       // 3. ตรวจสอบภาษาเพื่อส่งข้อความที่เหมาะสม
       final prefs = await SharedPreferences.getInstance();
       final isEn = prefs.getString('selected_language') == 'en';
 
+      final locationLineEn = position != null
+          ? "Location: https://maps.google.com/?q=${position.latitude},${position.longitude}"
+          : "Location: Unavailable (GPS offline)";
+      final locationLineTh = position != null
+          ? "พิกัด: https://maps.google.com/?q=${position.latitude},${position.longitude}"
+          : "พิกัด: ไม่สามารถดึงสัญญาณ GPS ได้";
+      final batteryText = batteryLevel != null ? "$batteryLevel%" : "N/A";
+
       // 4. สร้างข้อความฉุกเฉินรวม พิกัด + ลิงก์ Google Maps + สถานะแบต
       final message = isEn
           ? "EMERGENCY! Safety Check-in Expired without response.\n"
-            "Location: https://maps.google.com/?q=${position.latitude},${position.longitude}\n"
-            "Battery: $batteryLevel%"
+            "$locationLineEn\n"
+            "Battery: $batteryText"
           : "ฉุกเฉิน! ระบบเฝ้าระวังหมดเวลาโดยไม่มีการตอบสนอง\n"
-            "พิกัด: https://maps.google.com/?q=${position.latitude},${position.longitude}\n"
-            "ระดับแบตเตอรี่: $batteryLevel%";
+            "$locationLineTh\n"
+            "ระดับแบตเตอรี่: $batteryText";
 
       // 4. ตรวจสอบให้มั่นใจว่า Mesh Network ทำงานอยู่ และส่ง SOS ทันที
       final nearby = NearbyService();
