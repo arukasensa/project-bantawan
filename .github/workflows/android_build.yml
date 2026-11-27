@@ -39,10 +39,10 @@ jobs:
       - name: Install Dependencies
         run: flutter pub get
 
-      # 6. รันตรวจสอบโค้ดและชุดทดสอบอัตโนมัติ
+      # 6. รันตรวจสอบโค้ดและชุดทดสอบอัตโนมัติ (--no-fatal-infos กัน info deprecation ของ Flutter 3.47+)
       - name: Analyze & Test
         run: |
-          flutter analyze
+          flutter analyze --no-fatal-infos
           flutter test
 
       # 7. สั่ง Build Android Release APK (รองรับ LONGDO_API_KEY จาก GitHub Secrets หากตั้งค่าไว้)
